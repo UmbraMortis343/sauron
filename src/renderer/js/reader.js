@@ -5,6 +5,7 @@ import { S, R } from "./state.js";
 import { markTerms, glossFor, closeAllPanels } from "./glossary.js";
 import { renderAll, renderWelcome, setPane, setTab } from "./views.js";
 import { openThread, threadCount, threadIdFor } from "./discuss.js";
+import { identifyPaper } from "./scholar.js";
 
 /* ---------- open / close ---------- */
 export function closeReader() {
@@ -59,6 +60,8 @@ export async function openPaper(id) {
   pages.forEach((pg) => R.observer.observe(pg.el));
   refreshHighlights(); updatePageNo();
   $("#scroller").scrollTop = 0;
+  // Quietly match the paper to OpenAlex (for the map and references). Remembered, so it happens once.
+  if (!p.oa) setTimeout(() => { if (R.paperId === id) identifyPaper(id).catch(() => {}); }, 1500);
 }
 
 /* ---------- zoom + rendering ---------- */
@@ -134,6 +137,13 @@ export function refreshHighlights() {
         } else pg.el.append(el("button", { class: "thoughtPin", "aria-label": "Open thought", title: a.note || "Thought", style, onclick: () => focusAnnotation(a.id, false) }, "✎"));
       }
     }
+  }
+  // references you saved from this paper: a small star by the citation
+  for (const r of S.refs.values()) {
+    if (r.paperId !== R.paperId || !r.rect) continue;
+    const pg = R.pages[r.rect.p - 1]; if (!pg) continue;
+    pg.hlLayer.append(el("div", { class: "refMark" + (r.status === "done" ? " done" : ""), dataset: { ref: r.id }, title: (r.work ? r.work.title : r.raw || "") + (r.status === "done" ? " (followed up)" : " (saved to follow up)"),
+      style: `left:${r.rect.x * 100}%;top:${r.rect.y * 100}%;width:${r.rect.w * 100}%;height:${r.rect.h * 100}%` }));
   }
 }
 

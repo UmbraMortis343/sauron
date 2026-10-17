@@ -1,0 +1,480 @@
+// The paper map: your library as a graph.
+//   • lines come from the papers themselves (one cites the other; they share references)
+//     and from links you draw, each with a reason (yours, or drafted by Claude)
+//   • a side panel shows the selected paper or link, and suggestions to read next
+//   • select papers and export them for Litmaps, or look one up there
+import { $, el, toast, uid, searchGoogle } from "./dom.js";
+import { S } from "./state.js";
+import { identifyPaper, setPaperMatch, findInLitmaps, exportForLitmaps, openWork, workLine } from "./scholar.js";
+import { computeSuggestions, dismiss, libraryWorks } from "./recs.js";
+import { saveSuggestion } from "./refs.js";
+
+const NS = "http://www.w3.org/2000/svg";
+const svgEl = (tag, attrs = {}, ...kids) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) if (v != null) n.setAttribute(k, v); n.append(...kids.filter(Boolean)); return n; };
+
+const M = {
+  sel: new Set(),          // selected paper ids
+  edge: null,              // selected link key "a|b"
+  linkFrom: null,          // paper id while drawing a link
+  pos: {},                 // paper id -> {x, y}
+  view: { x: 0, y: 0, k: 1 },
+  tab: "details",          // side panel: details | suggest
+  recs: null, recFilter: "all", recBusy: false, recStatus: "",
+  why: {},                 // suggestion key -> Claude's note
+  status: "",
+  showShared: true, showSugg: false,
+};
+try { M.pos = JSON.parse(localStorage.getItem("marginalia:mapPos") || "{}"); } catch {}
+const savePos = () => { try { localStorage.setItem("marginalia:mapPos", JSON.stringify(M.pos)); } catch {} };
+const pairKey = (a, b) => (a < b ? a + "|" + b : b + "|" + a);
+const linkId = (a, b) => "l-" + pairKey(a, b).replace("|", "-");
+
+// Claude's replies as plain sentences: no markdown, no filing suggestions.
+const plain = (t) => String(t || "").replace(/\[\[suggest-[^\]]*\]\]/g, "").replace(/\*\*|__|`/g, "").replace(/(^|\s)\*(\S[^*]*\S|\S)\*/g, "$1$2")
+  .replace(/^\s*[-•]\s+/gm, "").replace(/^#+\s*/gm, "").replace(/\n{2,}/g, "\n").trim();
+
+/* ---------- open / close ---------- */
+export function mapOpen() { return S.view === "map"; }
+export function toggleMap(on = !mapOpen()) {
+  S.view = on ? "map" : "read";
+  document.body.dataset.view = S.view;
+  $("#mapBtn").setAttribute("aria-pressed", String(on));
+  if (on) { M.fit = true; renderMap(); matchAll(); }
+}
+
+// Match every paper that isn't matched yet, one at a time.
+let matching = false;
+async function matchAll() {
+  if (matching) return; matching = true;
+  try {
+    const todo = [...S.papers.values()].filter((p) => !p.oa && !(p.oaMiss && Date.now() - p.oaMiss < 7 * 864e5));
+    let n = 0;
+    for (const p of todo) {
+      M.status = "Matching papers to OpenAlex (" + (++n) + "/" + todo.length + ")…"; renderMap();
+      try { await identifyPaper(p.id); } catch (e) { M.status = e.message; renderMap(); break; }
+    }
+    if (M.status.startsWith("Matching")) M.status = "";
+  } finally { matching = false; renderMap(); }
+}
+
+/* ---------- graph data ---------- */
+function graph() {
+  const papers = [...S.papers.values()];
+  const byWork = new Map(papers.filter((p) => p.oa).map((p) => [p.oa.id, p]));
+  const edges = new Map();
+  const add = (a, b, patch) => { const k = pairKey(a, b); const e = edges.get(k) || { a: k.split("|")[0], b: k.split("|")[1], key: k, cites: null, shared: 0, user: null }; Object.assign(e, patch(e)); edges.set(k, e); };
+  for (const p of papers) {
+    if (!p.oa) continue;
+    const mine = new Set(p.oa.refs || []);
+    for (const id of mine) { const q = byWork.get(id); if (q && q.id !== p.id) add(p.id, q.id, () => ({ cites: { from: p.id, to: q.id } })); }
+    for (const q of papers) {
+      if (!q.oa || q.id <= p.id) continue;
+      let n = 0; for (const id of q.oa.refs || []) if (mine.has(id)) n++;
+      if (n >= 2) add(p.id, q.id, () => ({ shared: n }));
+    }
+  }
+  for (const l of S.links.values()) {
+    if (!S.papers.has(l.a) || !S.papers.has(l.b)) continue;
+    add(l.a, l.b, () => ({ user: l }));
+  }
+  return { papers, edges: [...edges.values()] };
+}
+const edgeKind = (e) => (e.user && e.user.kind === "user" ? "user" : e.cites ? "cites" : "shared");
+const visibleEdge = (e) => edgeKind(e) !== "shared" || M.showShared || (e.user && e.user.reason);
+
+/* ---------- layout ---------- */
+function layout(papers, edges, { fresh = false } = {}) {
+  const W = 1000, H = 700;
+  const nodes = papers.map((p, i) => {
+    const saved = !fresh && M.pos[p.id];
+    const a = (i / Math.max(1, papers.length)) * Math.PI * 2;
+    return { id: p.id, x: saved ? saved.x : W / 2 + Math.cos(a) * 250 + (Math.random() - 0.5) * 20, y: saved ? saved.y : H / 2 + Math.sin(a) * 200 + (Math.random() - 0.5) * 20, fixed: !!saved };
+  });
+  if (nodes.every((n) => n.fixed)) return;
+  const idx = new Map(nodes.map((n, i) => [n.id, i]));
+  const springs = edges.filter(visibleEdge).map((e) => ({ s: idx.get(e.a), t: idx.get(e.b), len: e.user ? 120 : e.cites ? 140 : 190 - Math.min(60, e.shared * 6) }));
+  for (let it = 0; it < 320; it++) {
+    const cool = 1 - it / 320;
+    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+      const a = nodes[i], b = nodes[j]; let dx = b.x - a.x, dy = b.y - a.y; let d2 = dx * dx + dy * dy || 0.01;
+      const f = 9000 / d2, d = Math.sqrt(d2); dx /= d; dy /= d;
+      if (!a.fixed) { a.x -= dx * f * cool; a.y -= dy * f * cool; } if (!b.fixed) { b.x += dx * f * cool; b.y += dy * f * cool; }
+    }
+    for (const sp of springs) {
+      const a = nodes[sp.s], b = nodes[sp.t]; const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+      const f = (d - sp.len) * 0.04 * cool;
+      if (!a.fixed) { a.x += dx / d * f; a.y += dy / d * f; } if (!b.fixed) { b.x -= dx / d * f; b.y -= dy / d * f; }
+    }
+    for (const n of nodes) if (!n.fixed) { n.x += (W / 2 - n.x) * 0.012 * cool; n.y += (H / 2 - n.y) * 0.012 * cool; }
+  }
+  for (const n of nodes) M.pos[n.id] = { x: Math.round(n.x), y: Math.round(n.y) };
+  savePos();
+}
+
+/* ---------- colours by field ---------- */
+function fieldColours(papers) {
+  const count = new Map();
+  for (const p of papers) { const f = p.oa && p.oa.topic && p.oa.topic.field; if (f) count.set(f, (count.get(f) || 0) + 1); }
+  const order = [...count.entries()].sort((a, b) => b[1] - a[1]).map(([f]) => f);
+  return new Map(order.map((f, i) => [f, "var(--fc" + ((i % 8) + 1) + ")"]));
+}
+
+/* ---------- drawing ---------- */
+export function renderMap() {
+  if (!mapOpen()) return;
+  const root = $("#mapView");
+  const { papers, edges } = graph();
+  layout(papers, edges);
+  const colours = fieldColours(papers);
+  const annCount = {}; for (const a of S.anns.values()) annCount[a.paperId] = (annCount[a.paperId] || 0) + 1;
+
+  const unmatched = papers.filter((p) => !p.oa).length;
+  const bar = el("div", { class: "map-bar" },
+    el("h2", { text: "Paper map" }),
+    el("span", { class: "hint map-status", text: M.status || (papers.length ? papers.length + " papers · " + edges.filter(visibleEdge).length + " links" + (unmatched ? " · " + unmatched + " not matched yet" : "") : "") }),
+    el("div", { class: "spacer" }),
+    el("label", { class: "check" }, el("input", { type: "checkbox", checked: M.showShared ? true : null, onchange: (e) => { M.showShared = e.target.checked; renderMap(); } }), "Shared references"),
+    el("label", { class: "check" }, el("input", { type: "checkbox", checked: M.showSugg ? true : null, onchange: (e) => { M.showSugg = e.target.checked; if (M.showSugg && !M.recs) loadSuggestions(); renderMap(); } }), "Suggestions on map"),
+    el("button", { class: "btn", title: "Lay the map out again", onclick: () => { M.pos = {}; layout(papers, edges, { fresh: true }); M.fit = true; renderMap(); } }, "Re-arrange"),
+    el("button", { class: "btn", disabled: M.sel.size ? null : true, title: "Save the selected papers as a .bib file to import into Litmaps", onclick: () => exportForLitmaps([...M.sel].map((id) => S.papers.get(id)).filter((p) => p && p.oa).map((p) => p.oa), "marginalia-papers") }, "Export " + (M.sel.size || "") + " for Litmaps"));
+
+  const svg = svgEl("svg", { class: "map-svg", role: "img", "aria-label": "Map of your papers and how they connect" });
+  const g = svgEl("g", { transform: `translate(${M.view.x},${M.view.y}) scale(${M.view.k})` });
+  svg.append(svgEl("defs", {}, svgEl("marker", { id: "arrow", viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" }, svgEl("path", { d: "M0 1L9 5L0 9z", class: "arrowhead" }))), g);
+
+  // edges
+  for (const e of edges) {
+    if (!visibleEdge(e)) continue;
+    const A = M.pos[e.a], B = M.pos[e.b]; if (!A || !B) continue;
+    const kind = edgeKind(e);
+    let [x1, y1, x2, y2] = [A.x, A.y, B.x, B.y];
+    if (e.cites && kind !== "user") { if (e.cites.from === e.b) [x1, y1, x2, y2] = [B.x, B.y, A.x, A.y]; const d = Math.hypot(x2 - x1, y2 - y1) || 1; x2 -= (x2 - x1) / d * 16; y2 -= (y2 - y1) / d * 16; }
+    const line = svgEl("line", { x1, y1, x2, y2, class: "edge " + kind + (M.edge === e.key ? " sel" : "") + (e.user && e.user.reason ? " reasoned" : ""), "stroke-width": kind === "shared" ? Math.min(5, 1 + e.shared * 0.4) : null, "marker-end": e.cites && kind !== "user" ? "url(#arrow)" : null });
+    const hit = svgEl("line", { x1, y1, x2, y2, class: "edge-hit" });
+    const grp = svgEl("g", { class: "edge-g" }, line, hit, svgEl("title", {}, edgeLabel(e)));
+    grp.addEventListener("click", (ev) => { ev.stopPropagation(); M.edge = e.key; M.tab = "details"; M.sel.clear(); renderMap(); });
+    g.append(grp);
+  }
+
+  // suggestions as small satellites
+  if (M.showSugg && M.recs) {
+    const shown = filteredRecs().slice(0, 12);
+    shown.forEach((r, i) => {
+      const anchors = r.via.map((id) => [...S.papers.values()].find((p) => p.oa && p.oa.id === id)).filter(Boolean).map((p) => M.pos[p.id]).filter(Boolean);
+      const base = anchors.length ? { x: anchors.reduce((s, a) => s + a.x, 0) / anchors.length, y: anchors.reduce((s, a) => s + a.y, 0) / anchors.length } : { x: 500, y: 350 };
+      const ang = i * 2.399, rad = 70 + (i % 3) * 22;
+      const x = base.x + Math.cos(ang) * rad, y = base.y + Math.sin(ang) * rad;
+      for (const a of anchors) g.append(svgEl("line", { x1: a.x, y1: a.y, x2: x, y2: y, class: "edge sugg " + r.kind }));
+      const c = svgEl("g", { class: "node sugg " + r.kind, transform: `translate(${x},${y})`, tabindex: "0" }, svgEl("circle", { r: 6 }), svgEl("title", {}, r.work.title + "\n" + r.why));
+      c.addEventListener("click", (ev) => { ev.stopPropagation(); M.tab = "suggest"; M.focusRec = recKey(r); renderMap(); });
+      g.append(c);
+    });
+  }
+
+  // paper nodes
+  for (const p of papers) {
+    const P = M.pos[p.id]; if (!P) continue;
+    const field = p.oa && p.oa.topic && p.oa.topic.field;
+    const r = 9 + Math.min(9, Math.sqrt(annCount[p.id] || 0) * 2);
+    const label = p.title.length > 38 ? p.title.slice(0, 36).trim() + "…" : p.title;
+    const node = svgEl("g", { class: "node" + (p.oa ? "" : " unmatched") + (M.sel.has(p.id) ? " sel" : "") + (M.linkFrom === p.id ? " linking" : ""), transform: `translate(${P.x},${P.y})`, tabindex: "0", role: "button", "aria-label": p.title },
+      svgEl("circle", { r, style: field ? "fill:" + colours.get(field) : null }),
+      svgEl("text", { y: r + 14, class: "label" }, label),
+      p.oa && p.oa.year ? svgEl("text", { y: r + 27, class: "year" }, String(p.oa.year)) : null,
+      svgEl("title", {}, p.title + (field ? "\n" + field : "") + (p.oa ? "" : "\nNot matched to a known paper yet")));
+    attachNode(node, p, P);
+    g.append(node);
+  }
+
+  svg.addEventListener("click", () => { if (M.linkFrom) { M.linkFrom = null; toast("Link cancelled."); } M.sel.clear(); M.edge = null; renderMap(); });
+  attachPanZoom(svg, g);
+
+  const legend = el("div", { class: "map-legend" },
+    el("span", {}, el("i", { class: "lg cites" }), "cites"),
+    el("span", {}, el("i", { class: "lg shared" }), "share references"),
+    el("span", {}, el("i", { class: "lg user" }), "your link"),
+    ...[...colours.entries()].slice(0, 6).map(([f, c]) => el("span", {}, el("i", { class: "lg dot", style: "background:" + c }), f)));
+
+  const canvas = el("div", { class: "map-canvas" }, svg, legend,
+    !papers.length ? el("div", { class: "map-empty" }, el("b", { text: "No papers yet" }), "Add PDFs to see how they connect.") : null,
+    M.linkFrom ? el("div", { class: "map-banner" }, "Click the paper to link “" + (S.papers.get(M.linkFrom) || {}).title + "” to. ", el("button", { class: "linklike", onclick: () => { M.linkFrom = null; renderMap(); } }, "Cancel")) : null);
+
+  const side = el("aside", { class: "map-side" },
+    el("div", { class: "tabs", role: "tablist" },
+      el("button", { class: "tab", role: "tab", "aria-selected": String(M.tab === "details"), onclick: () => { M.tab = "details"; renderMap(); } }, "Details"),
+      el("button", { class: "tab", role: "tab", "aria-selected": String(M.tab === "suggest"), onclick: () => { M.tab = "suggest"; if (!M.recs) loadSuggestions(); renderMap(); } }, "Suggestions", M.recs ? el("span", { class: "count", text: String(allRecs().length) }) : null)),
+    el("div", { class: "map-pane" }, M.tab === "suggest" ? suggestPane() : detailsPane(edges)));
+
+  const scroll = root.querySelector(".map-pane") ? root.querySelector(".map-pane").scrollTop : 0;
+  const focused = document.activeElement && root.contains(document.activeElement) && document.activeElement.id;
+  if (root.querySelector(".map-pane textarea:focus")) { root.querySelector(".map-bar").replaceWith(bar); root.querySelector(".map-canvas").replaceWith(canvas); return; }
+  root.replaceChildren(bar, el("div", { class: "map-body" }, canvas, side));
+  if (papers.length !== M.lastCount) { M.fit = true; M.lastCount = papers.length; }
+  if (M.fit) requestAnimationFrame(fitView);
+  const pane = root.querySelector(".map-pane"); if (pane) pane.scrollTop = scroll;
+  if (focused) { const f = document.getElementById(focused); if (f) f.focus(); }
+}
+
+// Zoom and centre so every paper is in view.
+function fitView() {
+  const svg = $("#mapView .map-svg"), g = svg && svg.querySelector(":scope > g"); if (!g) return;
+  const pts = [...S.papers.keys()].map((id) => M.pos[id]).filter(Boolean); if (!pts.length) return;
+  const b = svg.getBoundingClientRect(), W = b.width, H = b.height; if (!W || !H) return;
+  M.fit = false;
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+  const x0 = Math.min(...xs) - 120, x1 = Math.max(...xs) + 120, y0 = Math.min(...ys) - 70, y1 = Math.max(...ys) + 90;
+  const k = Math.max(0.35, Math.min(1.5, W / (x1 - x0), H / (y1 - y0)));
+  M.view = { k, x: W / 2 - ((x0 + x1) / 2) * k, y: H / 2 - ((y0 + y1) / 2) * k };
+  g.setAttribute("transform", `translate(${M.view.x},${M.view.y}) scale(${M.view.k})`);
+}
+
+function edgeLabel(e) {
+  const t = (id) => (S.papers.get(id) || {}).title || "?";
+  const bits = [];
+  if (e.user && e.user.kind === "user") bits.push("Your link");
+  if (e.cites) bits.push(t(e.cites.from).slice(0, 50) + " cites " + t(e.cites.to).slice(0, 50));
+  if (e.shared) bits.push("Share " + e.shared + " references");
+  if (e.user && e.user.reason) bits.push("Why: " + e.user.reason);
+  return bits.join("\n");
+}
+
+function attachNode(node, p, P) {
+  let drag = null;
+  node.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); drag = { x: ev.clientX, y: ev.clientY, ox: P.x, oy: P.y, moved: false }; node.setPointerCapture(ev.pointerId); });
+  node.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    const dx = (ev.clientX - drag.x) / M.view.k, dy = (ev.clientY - drag.y) / M.view.k;
+    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (drag.moved) { P.x = drag.ox + dx; P.y = drag.oy + dy; node.setAttribute("transform", `translate(${P.x},${P.y})`); }
+  });
+  node.addEventListener("pointerup", (ev) => {
+    const d = drag; drag = null; if (!d) return;
+    if (d.moved) { savePos(); renderMap(); return; }
+    ev.stopPropagation();
+    if (M.linkFrom) { const from = M.linkFrom; M.linkFrom = null; if (from !== p.id) startLink(from, p.id); else renderMap(); return; }
+    if (ev.shiftKey || ev.ctrlKey || ev.metaKey) { if (M.sel.has(p.id)) M.sel.delete(p.id); else M.sel.add(p.id); }
+    else { M.sel = new Set([p.id]); }
+    M.edge = null; M.tab = "details"; renderMap();
+  });
+  node.addEventListener("click", (ev) => ev.stopPropagation());
+  node.addEventListener("dblclick", async (ev) => { ev.stopPropagation(); const { openPaper } = await import("./reader.js"); toggleMap(false); openPaper(p.id); });
+  node.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { M.sel = new Set([p.id]); M.edge = null; M.tab = "details"; renderMap(); } });
+}
+
+function attachPanZoom(svg, g) {
+  let pan = null;
+  svg.addEventListener("pointerdown", (ev) => { if (ev.target.closest(".node,.edge-g")) return; pan = { x: ev.clientX, y: ev.clientY, vx: M.view.x, vy: M.view.y, moved: false }; svg.setPointerCapture(ev.pointerId); });
+  svg.addEventListener("pointermove", (ev) => {
+    if (!pan) return;
+    const dx = ev.clientX - pan.x, dy = ev.clientY - pan.y; if (Math.abs(dx) + Math.abs(dy) > 3) pan.moved = true;
+    M.view.x = pan.vx + dx; M.view.y = pan.vy + dy; g.setAttribute("transform", `translate(${M.view.x},${M.view.y}) scale(${M.view.k})`);
+  });
+  svg.addEventListener("pointerup", (ev) => { if (pan && pan.moved) { ev.stopPropagation(); svg.addEventListener("click", (e) => e.stopPropagation(), { once: true, capture: true }); } pan = null; });
+  svg.addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    const b = svg.getBoundingClientRect(), mx = ev.clientX - b.left, my = ev.clientY - b.top;
+    const k = Math.max(0.3, Math.min(3, M.view.k * (ev.deltaY < 0 ? 1.1 : 1 / 1.1)));
+    M.view.x = mx - (mx - M.view.x) * (k / M.view.k); M.view.y = my - (my - M.view.y) * (k / M.view.k); M.view.k = k;
+    g.setAttribute("transform", `translate(${M.view.x},${M.view.y}) scale(${M.view.k})`);
+  }, { passive: false });
+}
+
+/* ---------- side panel: details ---------- */
+function detailsPane(edges) {
+  if (M.edge) { const e = edges.find((x) => x.key === M.edge); if (e) return edgePane(e); M.edge = null; }
+  if (M.sel.size > 1) {
+    const ps = [...M.sel].map((id) => S.papers.get(id)).filter(Boolean);
+    return el("div", { class: "map-detail" },
+      el("h3", { text: ps.length + " papers selected" }),
+      el("ul", { class: "plain" }, ...ps.map((p) => el("li", { text: p.title }))),
+      el("div", { class: "card-actions" },
+        el("button", { class: "btn primary", onclick: () => exportForLitmaps(ps.filter((p) => p.oa).map((p) => p.oa), "marginalia-papers") }, "Export for Litmaps (.bib)"),
+        ps.length === 2 ? el("button", { class: "btn", onclick: () => startLink(ps[0].id, ps[1].id) }, "Link these two") : null),
+      el("p", { class: "hint", text: "Shift-click papers to add or remove them. In Litmaps, choose Import and drop in the .bib file, then Explore Related Articles." }));
+  }
+  const p = M.sel.size === 1 && S.papers.get([...M.sel][0]);
+  if (!p) return el("div", { class: "map-detail" },
+    el("p", { class: "hint", text: "Click a paper to see how it connects. Click a line to see or write why two papers are linked. Shift-click to select several. Double-click a paper to open it." }),
+    el("p", { class: "hint", text: "Lines come from the papers' own citations (OpenAlex): an arrow means one cites the other; a dashed line means they share references. Purple lines are links you made." }));
+
+  const w = p.oa;
+  const mine = edges.filter((e) => e.a === p.id || e.b === p.id);
+  const other = (e) => S.papers.get(e.a === p.id ? e.b : e.a);
+  return el("div", { class: "map-detail" },
+    el("h3", { text: p.title }),
+    w ? el("div", { class: "ref-meta", text: workLine(w) }) : null,
+    w && w.topic ? el("div", { class: "chips" }, el("span", { class: "chip static", text: w.topic.field || "" }), el("span", { class: "chip static", text: w.topic.name })) : null,
+    matchBox(p),
+    el("div", { class: "card-actions" },
+      el("button", { class: "btn primary", onclick: async () => { const { openPaper } = await import("./reader.js"); toggleMap(false); openPaper(p.id); } }, "Open"),
+      el("button", { class: "btn", onclick: () => { M.linkFrom = p.id; renderMap(); } }, "Link to…"),
+      el("button", { class: "btn", onclick: () => findInLitmaps(w, p.title) }, "Find in Litmaps"),
+      w ? el("button", { class: "btn", onclick: () => exportForLitmaps([w], "litmaps-" + (w.title || "paper").replace(/[^\w]+/g, "-").slice(0, 40)) }, "Export .bib") : null,
+      w ? el("button", { class: "btn ghost", onclick: () => openWork(w) }, "Paper page") : null),
+    el("h4", { text: mine.length ? "Connections" : "No connections yet" }),
+    ...mine.map((e) => {
+      const q = other(e); if (!q) return null;
+      const how = e.user && e.user.kind === "user" ? "Your link" : e.cites ? (e.cites.from === p.id ? "Cites" : "Cited by") : "Shares " + e.shared + " references with";
+      return el("button", { class: "conn", onclick: () => { M.edge = e.key; renderMap(); } },
+        el("span", { class: "conn-how", text: how }), el("span", { class: "conn-t", text: q.title }),
+        e.user && e.user.reason ? el("span", { class: "conn-why", text: e.user.reason }) : el("span", { class: "conn-why faint", text: "No reason written yet" }));
+    }),
+    w ? el("button", { class: "linklike", onclick: () => { M.tab = "suggest"; M.recFilter = "all"; M.recVia = w.id; if (!M.recs) loadSuggestions(); renderMap(); } }, "Suggestions connected to this paper →") : null);
+}
+
+function matchBox(p) {
+  if (p.oa) return el("p", { class: "hint" }, "Matched on OpenAlex" + ({ doi: " by its DOI", arxiv: " by its arXiv id", title: " by its title", you: " (you chose this)" }[p.oa.by] || "") + ". ",
+    el("button", { class: "linklike", onclick: () => askDoi(p) }, "Not this paper?"));
+  const cands = p.oaCandidates || [];
+  return el("div", { class: "matchbox" },
+    el("p", { class: "hint", text: p.oaMiss ? "Couldn't match this PDF to a known paper by its title." + (cands.length ? " Is it one of these?" : "") : "Not matched yet." }),
+    ...cands.map((c) => el("button", { class: "conn", onclick: () => setPaperMatch(p.id, { workId: c.id }) }, el("span", { class: "conn-t", text: c.title }), el("span", { class: "conn-why", text: [c.authors && c.authors.join(", "), c.year].filter(Boolean).join(" · ") }))),
+    el("div", { class: "row-end", style: "justify-content:flex-start" },
+      el("button", { class: "btn", onclick: () => askDoi(p) }, "Enter its DOI"),
+      el("button", { class: "btn ghost", onclick: () => identifyPaper(p.id, { force: true }).then(renderMap, (e) => toast(e.message, true)) }, "Try again")));
+}
+
+function askDoi(p) {
+  const inp = el("input", { type: "text", id: "doiInput", placeholder: "10.1234/abcd.5678 or a doi.org link" });
+  const box = el("div", { class: "field" }, el("label", { for: "doiInput", text: "DOI for “" + p.title.slice(0, 60) + "”" }), inp,
+    el("div", { class: "row-end" }, el("button", { class: "btn ghost", onclick: () => box.remove() }, "Cancel"),
+      el("button", { class: "btn primary", onclick: async () => { const v = inp.value.trim(); if (!v) return; box.remove(); await setPaperMatch(p.id, { doi: v }); } }, "Match")));
+  $(".map-detail").append(box); inp.focus();
+}
+
+/* ---------- side panel: a link and its reason ---------- */
+function edgePane(e) {
+  const A = S.papers.get(e.a), B = S.papers.get(e.b);
+  const doc = e.user;
+  const ta = el("textarea", { id: "reason-" + e.key.replace("|", "-"), rows: 4, maxlength: "1500", placeholder: "Why are these connected? e.g. B tests A's method on hip X-rays" });
+  ta.value = (doc && doc.reason) || "";
+  const status = el("span", { class: "hint" });
+  const save = async () => {
+    const reason = ta.value.trim();
+    const reasonBy = ta.dataset.draft && reason === ta.dataset.draft ? "claude" : doc && doc.reason === reason ? doc.reasonBy : "you";
+    await S.backend.put("links", linkId(e.a, e.b), { a: e.a, b: e.b, kind: (doc && doc.kind) || "auto", reason, reasonBy, by: S.me.id, at: Date.now() });
+    toast(reason ? "Reason saved." : "Saved.");
+  };
+  const draft = el("button", { class: "btn", onclick: () => draftReason(e, ta, status, draft) }, "Draft with Claude");
+  return el("div", { class: "map-detail" },
+    el("h3", { text: e.user && e.user.kind === "user" ? "Your link" : e.cites ? "Citation" : "Shared references" }),
+    el("div", { class: "pair" },
+      el("button", { class: "conn", onclick: () => { M.sel = new Set([A.id]); M.edge = null; renderMap(); } }, el("span", { class: "conn-t", text: A.title })),
+      el("span", { class: "pair-how", text: e.cites ? (e.cites.from === A.id ? "cites ↓" : "is cited by ↓") : e.shared ? "shares " + e.shared + " references with" : "linked to" }),
+      el("button", { class: "conn", onclick: () => { M.sel = new Set([B.id]); M.edge = null; renderMap(); } }, el("span", { class: "conn-t", text: B.title }))),
+    el("div", { class: "field" }, el("label", { for: ta.id, text: "Reason" }), ta,
+      el("div", { class: "row-end", style: "justify-content:space-between;align-items:center" }, status, el("span", { class: "row-end" }, S.claude.ready ? draft : null, el("button", { class: "btn primary", onclick: () => save() }, "Save")))),
+    doc && doc.reasonBy === "claude" ? el("p", { class: "hint", text: "Drafted by Claude. Edit it so it says what you think." }) : null,
+    doc && doc.kind === "user" ? el("button", { class: "btn ghost danger", onclick: async () => { await S.backend.del("links", doc.id); M.edge = null; toast("Link removed."); } }, "Remove this link") : null);
+}
+
+function startLink(a, b) {
+  const id = linkId(a, b);
+  const cur = S.links.get(id);
+  S.backend.put("links", id, { ...(cur || {}), a: cur ? cur.a : a, b: cur ? cur.b : b, kind: "user", reason: (cur && cur.reason) || "", reasonBy: (cur && cur.reasonBy) || null, by: S.me.id, at: Date.now() })
+    .then(() => { M.sel.clear(); M.edge = pairKey(a, b); M.tab = "details"; renderMap(); setTimeout(() => { const t = document.querySelector(".map-detail textarea"); if (t) t.focus(); }, 50); });
+}
+
+// Claude drafts a reason from what both papers are and what you've marked in them.
+async function draftReason(e, ta, status, btn) {
+  const A = S.papers.get(e.a), B = S.papers.get(e.b);
+  const about = (p) => {
+    const w = p.oa || {};
+    const marks = [...S.anns.values()].filter((a) => a.paperId === p.id && (a.type === "important" || a.type === "thought")).slice(0, 8)
+      .map((a) => "- " + (a.type === "thought" && a.note ? "Your thought: " + a.note + " (on: " + a.text.slice(0, 160) + ")" : "Marked important: " + a.text.slice(0, 220))).join("\n");
+    return "Title: " + p.title + (w.year ? " (" + w.year + ")" : "") + (w.venue ? ", " + w.venue : "") + (w.topic ? "\nTopic: " + w.topic.name + " (" + w.topic.field + ")" : "") + (marks ? "\nWhat the reader marked:\n" + marks : "");
+  };
+  const facts = [e.cites ? "Paper " + (e.cites.from === A.id ? "A cites paper B" : "B cites paper A") + "." : null, e.shared ? "They share " + e.shared + " references." : null].filter(Boolean).join(" ");
+  const prompt = "Two papers in a reader's library are linked on their map. In one or two plain sentences, say how they relate in a way that helps the reader: what one does with or against the other, or what they have in common that matters for the reader's goal. Be specific; don't restate the titles. If you can't tell, say what the reader should check.\n\n" +
+    "Paper A\n" + about(A) + "\n\nPaper B\n" + about(B) + (facts ? "\n\nKnown: " + facts : "") +
+    (S.brief.trim() ? "\n\nWhat the reader is researching: " + S.brief.trim() : "") + "\n\nPlain text only.";
+  btn.disabled = true; status.textContent = "Claude is drafting…";
+  const reqId = uid();
+  // Once you type, Claude's draft stops overwriting the box.
+  let typed = false; const onType = () => { typed = true; status.textContent = "Kept your text. Claude's draft was not applied."; };
+  ta.addEventListener("input", onType, { once: true });
+  const off = window.marginalia.claude.onEvent((ev) => { if (!typed && ev.reqId === reqId && ev.type === "text") ta.value = plain(ev.text); });
+  try {
+    const r = await window.marginalia.claude.ask({ reqId, system: "You help a researcher explain connections between papers, briefly and concretely.", prompt, ephemeral: true });
+    if (typed) return;
+    ta.removeEventListener("input", onType);
+    if (r.ok) { ta.value = ta.dataset.draft = plain(r.text); status.textContent = "Claude's draft. Edit it if you like, then Save."; ta.focus(); }
+    else status.textContent = r.message;
+  } catch { status.textContent = "Claude couldn't draft this one."; }
+  finally { off(); btn.disabled = false; }
+}
+
+/* ---------- side panel: suggestions ---------- */
+const recKey = (r) => r.work.id || r.work.doi || r.work.title;
+const allRecs = () => (M.recs ? [...M.recs.close, ...M.recs.related, ...M.recs.afield] : []);
+function filteredRecs() {
+  let list = M.recFilter === "all" ? allRecs().sort((a, b) => b.score - a.score) : (M.recs ? M.recs[M.recFilter] : []);
+  if (M.recVia) list = list.filter((r) => r.via.includes(M.recVia));
+  return list;
+}
+
+export async function loadSuggestions() {
+  if (M.recBusy) return; M.recBusy = true; M.recStatus = "Starting…"; renderMap();
+  try {
+    await matchAll();
+    M.recs = await computeSuggestions((s) => { M.recStatus = s; renderMap(); });
+    M.recStatus = "";
+  } catch (e) { M.recStatus = e.message; }
+  finally { M.recBusy = false; renderMap(); }
+}
+
+function suggestPane() {
+  const LABEL = { close: "Close", related: "Related", afield: "Further afield" };
+  const BLURB = { close: "From the citations around your papers.", related: "Similar in content. Catches new papers nothing cites yet.", afield: "Outside your usual fields" + (M.recs && M.recs.home && M.recs.home.length ? " (" + M.recs.home.join(", ") + ")" : "") + ", but connected to your papers." };
+  const head = el("div", { class: "pane-head" },
+    el("div", { class: "chips", style: "flex:1" }, ...["all", "close", "related", "afield"].map((f) => el("button", { class: "chip", "aria-pressed": String(M.recFilter === f), onclick: () => { M.recFilter = f; renderMap(); } }, f === "all" ? "All" : LABEL[f], M.recs ? " " + (f === "all" ? allRecs().length : M.recs[f].length) : ""))),
+    el("button", { class: "btn", disabled: M.recBusy ? true : null, onclick: () => { M.recs = null; loadSuggestions(); } }, M.recs ? "Refresh" : "Find suggestions"));
+  const nodes = [head];
+  if (M.recVia) { const p = [...S.papers.values()].find((q) => q.oa && q.oa.id === M.recVia); nodes.push(el("p", { class: "hint" }, "Only suggestions connected to “" + (p ? p.title.slice(0, 50) : "one paper") + "”. ", el("button", { class: "linklike", onclick: () => { M.recVia = null; renderMap(); } }, "Show all"))); }
+  if (M.recFilter !== "all") nodes.push(el("p", { class: "hint", text: BLURB[M.recFilter] }));
+  if (M.recStatus) nodes.push(el("p", { class: "hint", text: M.recStatus }));
+  if (M.recs && M.recs.notes && M.recs.notes.length) nodes.push(el("p", { class: "hint err", text: M.recs.notes.join(" ") }));
+  if (!M.recs && !M.recBusy) nodes.push(el("p", { class: "hint", text: "Suggestions come from OpenAlex (citations and fields) and Semantic Scholar (similar content). They don't use Claude." }));
+  const list = filteredRecs();
+  if (M.recs && !list.length && !M.recBusy) nodes.push(el("p", { class: "hint", text: "Nothing here yet. Add and match more papers for better suggestions." }));
+  for (const r of list) nodes.push(recCard(r));
+  return el("div", { class: "map-detail" }, ...nodes);
+}
+
+function recCard(r) {
+  const k = recKey(r), w = r.work;
+  const LABEL = { close: "Close", related: "Related", afield: "Further afield" };
+  const card = el("div", { class: "rec" + (M.focusRec === k ? " focus" : ""), dataset: { kind: r.kind } },
+    el("div", { class: "rec-top" }, el("span", { class: "rec-kind " + r.kind, text: LABEL[r.kind] }), r.field ? el("span", { class: "hint", text: r.field }) : null),
+    el("div", { class: "rec-title", text: w.title }),
+    el("div", { class: "ref-meta", text: workLine(w) + (w.cited ? " · cited " + w.cited + "×" : "") }),
+    el("div", { class: "rec-why", text: r.why }),
+    M.why[k] ? el("div", { class: "rec-claude", text: M.why[k] }) : null,
+    el("div", { class: "card-actions" },
+      el("button", { class: "btn ghost", title: "Save to References to follow up", onclick: () => saveSuggestion(w, r.why, r.kind) }, "★ Save"),
+      el("button", { class: "btn ghost", onclick: () => findInLitmaps(w) }, "Litmaps"),
+      el("button", { class: "btn ghost", onclick: () => openWork(w) }, "Open"),
+      el("button", { class: "btn ghost", onclick: () => searchGoogle(w.title) }, "Google"),
+      S.claude.ready && !M.why[k] ? el("button", { class: "btn ghost", title: "Ask Claude why this might matter to your research", onclick: (e) => whyItMatters(r, e.currentTarget) }, "Why might it matter?") : null,
+      el("button", { class: "btn ghost danger", title: "Hide this suggestion", onclick: async () => { await dismiss(w); for (const f of ["close", "related", "afield"]) M.recs[f] = M.recs[f].filter((x) => recKey(x) !== k); renderMap(); } }, "Dismiss")));
+  if (M.focusRec === k) requestAnimationFrame(() => card.scrollIntoView({ block: "center" }));
+  return card;
+}
+
+async function whyItMatters(r, btn) {
+  const k = recKey(r), w = r.work;
+  const mine = libraryWorks().slice(0, 12).map(({ work }) => "- " + work.title + (work.topic ? " [" + work.topic.field + "]" : "")).join("\n");
+  const prompt = "A researcher was suggested this paper:\n" + w.title + (w.year ? " (" + w.year + ")" : "") + (w.venue ? ", " + w.venue : "") + (r.field ? "\nField: " + r.field : "") + "\nWhy it was suggested: " + r.why +
+    "\n\nPapers in their library:\n" + mine + (S.brief.trim() ? "\n\nWhat they're researching: " + S.brief.trim() : "") +
+    "\n\nIn two or three plain sentences, say what this paper might offer their research, especially any idea or method that could transfer from its field. If it's probably not useful, say so. Don't invent details of the paper; reason from the title and field, and say when you're guessing. Plain text only.";
+  btn.disabled = true; btn.textContent = "Thinking…";
+  try {
+    const r2 = await window.marginalia.claude.ask({ reqId: uid(), system: "You help a researcher judge whether a suggested paper is worth reading. Be brief and honest.", prompt, ephemeral: true });
+    M.why[k] = r2.ok ? plain(r2.text) : r2.message;
+  } catch { M.why[k] = "Claude couldn't answer that one."; }
+  renderMap();
+}
+
+export function initMap() {
+  $("#mapBtn").addEventListener("click", () => toggleMap());
+}

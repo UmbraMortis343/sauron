@@ -16,7 +16,7 @@ const { createSupabaseRemote } = require("./remote-supabase");
 const { createFolderRemote } = require("./remote-folder");
 const DEFAULTS = require("./sync-config");
 
-const COLLECTIONS = ["papers", "annotations", "glossary", "threads", "meta"];
+const COLLECTIONS = ["papers", "annotations", "glossary", "threads", "meta", "refs", "links"];
 const keyOf = (c, id) => c + "|" + id;
 const splitKey = (k) => { const i = k.indexOf("|"); return [k.slice(0, i), k.slice(i + 1)]; };
 
@@ -83,7 +83,12 @@ class Sync {
     this.unlisten = store.onChange((c, id, doc, origin) => this.onLocalChange(c, id, doc, origin));
     // A different library folder means a fresh first sync.
     if (this.state.libraryDir && this.state.libraryDir !== store.dir) { this.state.libraryId = null; this.state.cursor = null; this.state.seen = []; this.state.dirty = {}; }
-    this.state.libraryDir = store.dir; this.saveState();
+    this.state.libraryDir = store.dir;
+    // An older version skipped kinds of data it didn't know (e.g. saved references).
+    // When this version knows more kinds, download everything again once to catch them.
+    const kinds = COLLECTIONS.join(",");
+    if (this.state.kinds !== kinds) { if (this.state.libraryId) { this.state.cursor = null; this.state.seen = []; } this.state.kinds = kinds; }
+    this.saveState();
   }
 
   async start() {

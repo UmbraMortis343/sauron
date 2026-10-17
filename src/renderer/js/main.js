@@ -9,6 +9,8 @@ import { importFiles, loadSample, restoreBackup, exportKind } from "./library.js
 import { openSettings } from "./settings.js";
 import { initUpdates } from "./updates.js";
 import { initHighlightMenu, closeMenu, menuOpen, refreshMenu } from "./hlmenu.js";
+import { initRefEvents, closeRefMenu, refMenuOpen } from "./refs.js";
+import { initMap, renderMap, mapOpen, toggleMap } from "./map.js";
 import { initDiscussEvents, refreshClaudeStatus, openThread, closeThread, threadCount, threadIdFor } from "./discuss.js";
 
 // A starting brief, taken from what the project is for. Edit it in Settings.
@@ -38,7 +40,9 @@ async function boot() {
   S.backend.subscribe("annotations", (list) => { S.anns = new Map(list.map((d) => [d.id, d])); onData("annotations"); });
   S.backend.subscribe("glossary", (list) => { S.gloss = new Map(list.map((d) => [d.id, d])); onData("glossary"); });
   S.backend.subscribe("threads", (list) => { S.threads = new Map(list.map((d) => [d.id, d])); onData("threads"); });
-  S.backend.subscribe("meta", (list) => { S.meta = new Map(list.map((d) => [d.id, d])); S.brief = (S.meta.get("brief") || {}).text || ""; });
+  S.backend.subscribe("refs", (list) => { S.refs = new Map(list.map((d) => [d.id, d])); onData("refs"); });
+  S.backend.subscribe("links", (list) => { S.links = new Map(list.map((d) => [d.id, d])); onData("links"); });
+  S.backend.subscribe("meta", (list) => { S.meta = new Map(list.map((d) => [d.id, d])); S.brief = (S.meta.get("brief") || {}).text || ""; onData("meta"); });
 
   // First run: a suggested research brief so Claude has context from day one.
   if (!S.backend.get("meta", "brief")) await S.backend.put("meta", "brief", { text: SUGGESTED_BRIEF, suggested: true, at: Date.now() });
@@ -53,7 +57,7 @@ async function boot() {
 let lastAutoOpen = null;
 function onData(kind) {
   if (kind === "glossary") { rebuildGlossIndex(); remarkAllPages(); refreshPanels(); }
-  if (kind === "annotations" || kind === "glossary" || kind === "threads") refreshHighlights();
+  if (kind === "annotations" || kind === "glossary" || kind === "threads" || kind === "refs") refreshHighlights();
   if (kind === "annotations" || kind === "threads") refreshMenu();
   if (S.pendingOpen && S.papers.has(S.pendingOpen)) openPaper(S.pendingOpen);
   else if (!S.cur && S.papers.size) {
@@ -64,6 +68,7 @@ function onData(kind) {
   if (S.cur && kind === "papers" && !S.papers.has(S.cur)) closeReader();
   updatePaperThreadButton();
   renderAll();
+  if (mapOpen() && (kind === "papers" || kind === "links" || kind === "annotations" || kind === "meta")) renderMap();
 }
 
 function updatePaperThreadButton() {
@@ -77,6 +82,8 @@ function wire() {
   initReaderEvents();
   initDiscussEvents();
   initHighlightMenu();
+  initRefEvents();
+  initMap();
   initUpdates();
   $("#paperThreadBtn").addEventListener("click", () => { if (S.cur) openThread({ paperId: S.cur }); });
 
@@ -103,6 +110,7 @@ function wire() {
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      if (refMenuOpen()) return closeRefMenu();
       if (thoughtBoxOpen()) return closeThoughtBox();
       if (toolsVisible()) return hideTools();
       if (menuOpen()) return closeMenu();
@@ -135,6 +143,7 @@ function wire() {
       "export-notes": () => exportKind("notes"),
       "export-backup": () => exportKind("backup"),
       "settings": openSettings,
+      "map": () => toggleMap(),
       "zoom-in": () => zoomBy(1.15),
       "zoom-out": () => zoomBy(1 / 1.15),
       "zoom-fit": fitWidth,

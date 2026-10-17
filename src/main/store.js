@@ -11,7 +11,7 @@ const fs = require("node:fs");
 const fsp = fs.promises;
 const path = require("node:path");
 
-const COLLECTIONS = ["papers", "annotations", "glossary", "threads", "meta"];
+const COLLECTIONS = ["papers", "annotations", "glossary", "threads", "meta", "refs", "links"];
 const KEY_RE = /^[a-z0-9-]{1,80}$/i;
 
 class LibraryStore {

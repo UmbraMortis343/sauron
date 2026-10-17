@@ -12,7 +12,7 @@
 // main process. A shared backend (Supabase, Firebase…) can implement the same
 // interface later and the UI won't need to change.
 
-export const COLLECTIONS = ["papers", "annotations", "glossary", "threads", "meta"];
+export const COLLECTIONS = ["papers", "annotations", "glossary", "threads", "meta", "refs", "links"];
 
 export function LocalBackend(api) {
   const mem = Object.fromEntries(COLLECTIONS.map((c) => [c, new Map()]));

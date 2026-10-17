@@ -9,6 +9,7 @@ const { LibraryStore } = require("./store");
 const settings = require("./settings");
 const claude = require("./claude");
 const updates = require("./updates");
+const scholar = require("./scholar");
 const { Sync } = require("./sync");
 
 const ROOT = path.join(__dirname, "..", "..");
@@ -141,6 +142,7 @@ function buildMenu() {
         { label: "Notes", accelerator: "CmdOrCtrl+1", click: () => send("tab-notes") },
         { label: "To research", accelerator: "CmdOrCtrl+2", click: () => send("tab-research") },
         { label: "Glossary", accelerator: "CmdOrCtrl+3", click: () => send("tab-glossary") },
+        { label: "Paper map", accelerator: "CmdOrCtrl+M", click: () => send("map") },
         { type: "separator" },
         { role: "reload", accelerator: "CmdOrCtrl+R" },
         { role: "toggleDevTools", accelerator: "CmdOrCtrl+Shift+I" },
@@ -222,6 +224,13 @@ function registerIpc() {
     shell.openExternal("https://www.google.com/search?q=" + encodeURIComponent(query));
     return true;
   });
+
+  // Paper lookups (OpenAlex, Semantic Scholar) and opening scholarly links in the browser.
+  ipcMain.handle("scholar:lookup", (_e, op, args) => scholar.handle(op, args || {}, settings));
+  ipcMain.handle("scholar:configure", (_e, patch) => { const cur = settings.read().scholar || {}; settings.write({ scholar: { ...cur, ...(patch || {}) } }); return settings.read().scholar; });
+  ipcMain.handle("scholar:config", () => settings.read().scholar || {});
+  const OPENABLE = /^https:\/\/((dx\.)?doi\.org|openalex\.org|app\.litmaps\.com|www\.litmaps\.com|www\.semanticscholar\.org|arxiv\.org|scholar\.google\.com|pubmed\.ncbi\.nlm\.nih\.gov)\//i;
+  ipcMain.handle("web:open", (_e, url) => { if (typeof url !== "string" || !OPENABLE.test(url)) return false; shell.openExternal(url); return true; });
 
   ipcMain.handle("update:check", () => updates.check(settings, sync));
   ipcMain.handle("update:install", (_e, version) => updates.install(settings, sync, version, (pct) => toPage("update:progress", pct)));

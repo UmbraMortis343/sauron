@@ -18,6 +18,9 @@ export function el(tag, attrs, ...kids) {
   return n;
 }
 
+// Short stable id for a piece of text.
+export function hashText(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
+
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 // Normalise a term for matching: lower case, single spaces, no edge punctuation.

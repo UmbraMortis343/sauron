@@ -16,6 +16,9 @@ export const S = {
   anns: new Map(),        // id -> annotation
   gloss: new Map(),       // id -> glossary term
   threads: new Map(),     // id -> discussion thread
+  refs: new Map(),        // id -> saved reference / suggestion to follow up
+  links: new Map(),       // id -> link between two papers on the map, with a reason
+  view: "read",           // "read" or "map" in the middle of the window
   meta: new Map(),
   thread: null,           // open discussion thread id (shown in the inspector)
   pending: {},            // threadId -> { reqId, text, status } while Claude is replying

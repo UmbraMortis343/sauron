@@ -44,6 +44,15 @@ contextBridge.exposeInMainWorld("marginalia", {
   // opens a Google search in your default browser (no Claude involved)
   webSearch: (query) => invoke("web:search", query),
 
+  // paper lookups in OpenAlex and Semantic Scholar (no Claude involved)
+  scholar: {
+    lookup: (op, args) => invoke("scholar:lookup", op, args),
+    config: () => invoke("scholar:config"),
+    configure: (patch) => invoke("scholar:configure", patch),
+  },
+  // opens a scholarly link (DOI, OpenAlex, Litmaps, arXiv…) in your browser
+  openLink: (url) => invoke("web:open", url),
+
   // cloud sync
   sync: {
     status: () => invoke("sync:status"),

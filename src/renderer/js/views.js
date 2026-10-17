@@ -6,6 +6,7 @@ import { glossFor, openPanel, openGlossaryEditor } from "./glossary.js";
 import { openPaper, gotoAnn, fitWidth } from "./reader.js";
 import { deletePaper, loadSample, removeExamples, exportKind } from "./library.js";
 import { renderThread, openThread, threadIdFor, threadCount } from "./discuss.js";
+import { openRefs, doneRefs, refCard } from "./refs.js";
 
 /* ---------- derived data ---------- */
 export function paperAnns(pid) {
@@ -121,7 +122,7 @@ export function renderWelcome() {
 export function renderInspector(scrollToEnd) {
   const groups = researchGroups();
   $("#cNotes").textContent = S.cur ? paperAnns(S.cur).length : 0;
-  $("#cResearch").textContent = groups.filter((g) => !g.done).length;
+  $("#cResearch").textContent = groups.filter((g) => !g.done).length + openRefs().length;
   $("#cGloss").textContent = S.gloss.size;
   const pane = $("#pane");
   if (pane.querySelector("textarea[id^='note-']")) return;   // don't wipe a note being edited
@@ -196,13 +197,21 @@ function editNote(a, card) {
 function renderResearch(pane, groups) {
   const open = groups.filter((g) => !g.done), done = groups.filter((g) => g.done);
   const nodes = [el("div", { class: "pane-head" },
-    el("p", { class: "hint", style: "flex:1", text: open.length ? open.length + " term" + (open.length > 1 ? "s" : "") + " to look into, across all papers." : "Nothing waiting. Mark a word with Look up while reading." }),
+    el("p", { class: "hint", style: "flex:1", text: open.length ? open.length + " term" + (open.length > 1 ? "s" : "") + " to look into, across all papers." : "No terms waiting. Mark a word with Look up while reading." }),
     el("button", { class: "btn", onclick: () => exportKind("research") }, "Export"))];
-  if (!groups.length) nodes.push(el("div", { class: "empty" }, el("b", { text: "Your to-research list is empty" }), "When you hit a term you don't know, select it and choose Look up. It lands here with the sentence it came from. Define it and it moves to your glossary."));
+  const refsOpen = openRefs(), refsDone = doneRefs();
+  if (!groups.length && !refsOpen.length && !refsDone.length) nodes.push(el("div", { class: "empty" }, el("b", { text: "Your to-research list is empty" }), "When you hit a term you don't know, select it and choose Look up. It lands here with the sentence it came from. Define it and it moves to your glossary."));
   for (const g of open) nodes.push(researchCard(g));
   if (done.length) {
     nodes.push(el("button", { class: "chip", "aria-pressed": String(S.showDone), onclick: () => { S.showDone = !S.showDone; renderInspector(); } }, (S.showDone ? "Hide" : "Show") + " " + done.length + " researched"));
     if (S.showDone) for (const g of done) nodes.push(researchCard(g));
+  }
+  nodes.push(el("h3", { class: "sec-head" }, "References to follow up", el("span", { class: "count", text: String(refsOpen.length) })));
+  if (!refsOpen.length && !refsDone.length) nodes.push(el("p", { class: "hint", text: "Right-click a citation like [11] while reading and choose “Interesting” to save it here. Suggestions you save from the paper map land here too." }));
+  for (const r of refsOpen) nodes.push(refCard(r));
+  if (refsDone.length) {
+    nodes.push(el("button", { class: "chip", "aria-pressed": String(!!S.showDoneRefs), onclick: () => { S.showDoneRefs = !S.showDoneRefs; renderInspector(); } }, (S.showDoneRefs ? "Hide" : "Show") + " " + refsDone.length + " followed up"));
+    if (S.showDoneRefs) for (const r of refsDone) nodes.push(refCard(r));
   }
   pane.replaceChildren(...nodes);
 }

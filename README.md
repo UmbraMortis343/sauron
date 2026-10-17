@@ -46,6 +46,19 @@ This builds `dist/Marginalia Setup X.Y.Z.exe` on your own computer, the same thi
 - **Discuss:** every note has a Discuss button, and the reader bar has Discuss paper. Leave notes for yourself, or ask Claude (`Ctrl+Enter`). Follow-up questions continue the same conversation.
 - **Google it (free):** a Google button in every discussion, the highlight menu and the To research list opens a normal Google search in your browser. It uses no Claude usage, so it suits quick lookups. In a discussion, `Alt+Enter` googles what you typed, or the passage if the box is empty.
 - **Draft with Claude:** in the glossary editor, Claude writes a first draft of a definition from the passages where you found the term.
+- **References:** right-click a citation like `[11]` (or "Smith et al., 2020") while reading. Marginalia finds that entry in the paper's reference list, looks it up, and offers **Interesting, save for later**, Google, Litmaps and Open. Saved references get a ★ by the citation and collect under *References to follow up* in the To research tab.
+
+## Paper map
+
+The **Map** button (`Ctrl+M`) shows your library as a graph. Each PDF is matched to a real paper on OpenAlex (by its DOI, arXiv id or title; you can correct a match). Lines come from the papers themselves: an arrow when one cites the other, a dashed line when they share references. Draw your own with **Link to…**. Click any line to write why two papers connect, or have Claude draft a reason you can edit.
+
+- **Suggestions** (side panel) come in three kinds, each with a one-line reason:
+  - *Close*: papers several of yours cite, or that cite yours.
+  - *Related*: similar in content, from Semantic Scholar. This also finds new papers that nothing cites yet.
+  - *Further afield*: papers from other fields that cite or relate to yours.
+  Save one to your follow-up list, open it, or ask Claude why it might matter.
+- **Litmaps:** Litmaps has no way to start a search from another app. So **Find in Litmaps** copies the title and DOI and opens Litmaps for you to paste. To send a set of papers, select them (shift-click) and **Export for Litmaps**: you get a `.bib` file for Litmaps' Import.
+- Lookups use OpenAlex and Semantic Scholar, which are free and use no Claude usage. Settings → Paper lookups can turn them off, or take a free OpenAlex key for a bigger daily allowance.
 
 ## Sync between computers
 
@@ -115,6 +128,7 @@ src/
     sync.js             keeps the library in step with your cloud account
     remote-supabase.js  the cloud side of sync (and update downloads)
     updates.js          finds, downloads and installs new versions
+    scholar.js          OpenAlex and Semantic Scholar lookups, cached for a week
   renderer/             the app's interface (runs like a web page)
     index.html
     styles.css          all styling; colour and font tokens are at the top
@@ -128,6 +142,10 @@ src/
       views.js          library list, notes, to-research list, glossary tab
       library.js        adding papers, sample paper, exports and backups
       discuss.js        discussion threads, and the context Claude gets
+      scholar.js        matching PDFs to papers, reading reference lists, Litmaps and BibTeX
+      refs.js           right-click a citation; the References to follow up list
+      map.js            the paper map: graph, links and reasons, side panel
+      recs.js           suggestions: close, related, further afield
       settings.js       settings dialog
       sample-data.js    example glossary terms for the sample paper
       dom.js            small helpers

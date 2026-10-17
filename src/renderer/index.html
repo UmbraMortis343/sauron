@@ -24,6 +24,7 @@
     <div class="spacer"></div>
     <button class="btn update-btn" id="updateBtn" hidden title="Install the new version and reopen Marginalia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg><span id="updateLabel">Update</span></button>
     <button class="pill" id="syncPill" data-state="idle" title="Open the library folder"><i></i><span id="syncText">Starting…</span></button>
+    <button class="btn" id="mapBtn" aria-pressed="false" title="Paper map: how your papers connect, and what to read next (Ctrl+M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="7" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.3 8.2 10.8 16M15.9 7.6l-2.8 8.2M8.5 6.8l7-.6"/></svg><span class="hide-sm">Map</span></button>
     <div class="menu">
       <button class="btn" id="exportBtn" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg><span class="hide-sm">Export</span></button>
       <div class="menu-pop" id="exportMenu" hidden>
@@ -64,6 +65,8 @@
         <div id="pages"></div>
       </div>
     </section>
+
+    <section class="mapview" id="mapView" aria-label="Paper map"></section>
 
     <aside class="inspector" id="inspector" aria-label="Notes, research list and glossary">
       <div class="tabs" role="tablist">

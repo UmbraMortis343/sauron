@@ -117,6 +117,7 @@ export async function openSettings({ focus } = {}) {
     syncSec(),
     claudeSec,
     readingSec(),
+    lookupsSec(),
     updatesSec(),
     el("section", { class: "settings-sec" },
       el("h3", { text: "Library folder" }),
@@ -133,6 +134,25 @@ export async function openSettings({ focus } = {}) {
   if (focus === "sync") { const s = document.getElementById("syncSec"); if (s) { s.scrollIntoView({ block: "start" }); const f = s.querySelector("input"); if (f) f.focus(); } }
   else if (focus === "brief") { brief.focus(); brief.setSelectionRange(brief.value.length, brief.value.length); }
   else if (focus === "claude") claudeSec.scrollIntoView({ block: "start" });
+}
+
+// Paper lookups: OpenAlex and Semantic Scholar, for the paper map, references and suggestions.
+function lookupsSec() {
+  const sec = el("section", { class: "settings-sec", id: "lookupsSec" });
+  window.marginalia.scholar.config().then((cfg) => {
+    const on = cfg.enabled !== false;
+    const key = el("input", { type: "password", id: "oaKey", placeholder: "Optional", value: cfg.openalexKey || "", autocomplete: "off" });
+    const msg = el("span", { class: "hint" });
+    sec.replaceChildren(
+      el("h3", { text: "Paper lookups" }),
+      el("p", { class: "hint", text: "The paper map, right-clicking a citation, and suggestions look papers up in OpenAlex and Semantic Scholar, two free public databases. They see the titles and DOIs being looked up, nothing else. No Claude usage." }),
+      el("label", { class: "check" }, el("input", { type: "checkbox", checked: on ? true : null, onchange: async (e) => { await window.marginalia.scholar.configure({ enabled: e.target.checked }); toast(e.target.checked ? "Paper lookups on." : "Paper lookups off."); } }), "Look papers up online"),
+      el("div", { class: "field" }, el("label", { for: "oaKey", text: "OpenAlex key" }), key,
+        el("p", { class: "hint" }, "Works without one. A free key (make an account at openalex.org, then copy it from Settings → API) gives 10× the daily allowance.")),
+      el("div", { class: "row-end", style: "justify-content:flex-start;align-items:center" },
+        el("button", { class: "btn", type: "button", onclick: async () => { await window.marginalia.scholar.configure({ openalexKey: key.value.trim() || null }); msg.textContent = key.value.trim() ? "Key saved." : "Key removed."; } }, "Save key"), msg));
+  });
+  return sec;
 }
 
 function readingSec() {
