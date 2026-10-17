@@ -94,15 +94,22 @@ class Sync {
     await this.begin();
   }
 
-  async begin() {
+  // Connect this computer to your cloud library. Until this has worked once in
+  // this run (`connected`), Sync now, window focus and the timer all retry it.
+  begin() {
+    if (!this.beginning) this.beginning = this._begin().finally(() => { this.beginning = null; });
+    return this.beginning;
+  }
+  async _begin() {
     this.setPhase("syncing");
+    clearInterval(this.interval);
+    this.interval = setInterval(() => this.syncNow().catch(() => {}), 60 * 1000);
     try {
       const lib = await this.remote.ensureLibrary();
       if (this.state.libraryId !== lib) { this.state.libraryId = lib; this.state.cursor = null; this.state.seen = []; await this.firstSync(); }
       else { await this.pull(); await this.push(); }
-      this.remote.subscribe(lib, () => this.schedulePull(300));
-      clearInterval(this.interval);
-      this.interval = setInterval(() => this.syncNow().catch(() => {}), 60 * 1000);
+      if (!this.connected) this.remote.subscribe(lib, () => this.schedulePull(300));
+      this.connected = true;
       this.done();
     } catch (e) { this.fail(e); }
   }
@@ -124,7 +131,7 @@ class Sync {
   async signOut() {
     clearInterval(this.interval);
     if (this.remote) await this.remote.signOut();
-    this.user = null;
+    this.user = null; this.connected = false;
     // Forget which cloud library this folder belonged to; your files stay as they are.
     Object.assign(this.state, { libraryId: null, cursor: null, seen: [], dirty: {}, lastSync: null }); this.saveState();
     this.setPhase("signed-out", "Signed out. Your library on this computer is unchanged.");
@@ -212,6 +219,7 @@ class Sync {
 
   async syncNow() {
     if (!this.user) return this.status();
+    if (!this.connected || !this.state.libraryId) { await this.begin(); return this.status(); }
     this.setPhase("syncing");
     try { await this.pull(); await this.push(); this.done(); }
     catch (e) { this.fail(e); }

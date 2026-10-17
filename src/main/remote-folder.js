@@ -20,7 +20,8 @@ function createFolderRemote(dir, storage) {
     async signUp(email, password) { const db = read(); if (db.users[email]) throw new Error("User already registered"); db.users[email] = { id: "u-" + Object.keys(db.users).length, password }; write(db); return remember({ id: db.users[email].id, email }); },
     async signIn(email, password) { const u = read().users[email]; if (!u || u.password !== password) throw new Error("Invalid login credentials"); return remember({ id: u.id, email }); },
     async signOut() { this.unsubscribe(); me = null; storage.removeItem("test-user"); },
-    async ensureLibrary() { const db = read(); let lib = Object.entries(db.libraries).find(([, l]) => l.owner === me.id); if (lib) return lib[0]; const id = "lib-" + me.id; db.libraries[id] = { owner: me.id }; write(db); return id; },
+    // Drop a file called "reject" in the folder to make library creation fail (tests recovery).
+    async ensureLibrary() { if (fs.existsSync(path.join(dir, "reject"))) throw new Error('new row violates row-level security policy for table "libraries"'); const db = read(); let lib = Object.entries(db.libraries).find(([, l]) => l.owner === me.id); if (lib) return lib[0]; const id = "lib-" + me.id; db.libraries[id] = { owner: me.id }; write(db); return id; },
     async push(libraryId, rows) { const db = read(); for (const r of rows) db.docs[`${libraryId}|${r.collection}|${r.id}`] = { library_id: libraryId, collection: r.collection, id: r.id, data: r.data, deleted: r.deleted, updated_at: stamp(db) }; write(db); },
     async pull(libraryId, cursor, limit = 500) {
       return Object.values(read().docs).filter((d) => d.library_id === libraryId && (!cursor || d.updated_at >= cursor))
