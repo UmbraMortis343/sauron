@@ -1,0 +1,135 @@
+# Marginalia
+
+A desktop reader for research papers. Highlight what matters, mark terms you need to look up, and build a glossary that pops up in nested panels while you read.
+
+## Run it
+
+You need **Node.js 20 or newer**. Check with `node -v` in a terminal. If it's missing, install the LTS version from <https://nodejs.org>.
+
+In VS Code, open this folder, open a terminal (`` Ctrl+` ``), then:
+
+```bash
+npm install     # first time only, downloads Electron and pdf.js
+npm start       # opens the app
+```
+
+`npm run dev` does the same but also opens the developer tools.
+
+To debug, press **F5** in VS Code ("Debug Marginalia"). Breakpoints work in `src/main/*.js`. For the page itself, press `Ctrl+Shift+I` in the app.
+
+## Updating
+
+Once version 0.3.0 or later is installed, you don't need to run installers by hand. New versions are dropped as `Marginalia Setup X.Y.Z.exe` into the updates folder (by default this project's `dist` folder). Marginalia checks it on start-up, when you switch back to it, and every five minutes. When a newer one is there, an **Update to X.Y.Z** button appears in the top bar: click it and the app closes, updates and reopens. Settings → Updates shows the folder and lets you pick another one.
+
+## Make an installer
+
+```bash
+npm run dist
+```
+
+This builds `dist/Marginalia Setup 0.1.0.exe`. Run it to install Marginalia like any other Windows app, with a Start menu entry and a desktop shortcut.
+
+## Using it
+
+- **Add papers:** the Add PDF button, `Ctrl+O`, or drag PDFs onto the window.
+- **Highlight:** select text, then pick Important, Look up, Thought or Discuss, or press `1` to `4`. Discuss opens a Claude thread straight away.
+- **Quick menu:** click any highlight (or hover, in Settings) to chat with Claude, edit the note, change its type, add it to the glossary or delete it.
+- **Filing:** under each Claude reply you can save it as a note or add it to the glossary. When a point is settled, Claude may also suggest an entry with an Add button.
+- **To-research list:** every Look up term collects here with the sentence it came from. Click Define to add it to the glossary.
+- **Glossary panels:** defined terms are underlined in every paper. Hover one to open its panel, and hover a term inside that panel to open the next. Pin a panel to keep it open; pinned panels can be dragged.
+- **Discuss:** every note has a Discuss button, and the reader bar has Discuss paper. Leave notes for yourself, or ask Claude (`Ctrl+Enter`). Follow-up questions continue the same conversation.
+- **Google it (free):** a Google button in every discussion, the highlight menu and the To research list opens a normal Google search in your browser. It uses no Claude usage, so it suits quick lookups. In a discussion, `Alt+Enter` googles what you typed, or the passage if the box is empty.
+- **Draft with Claude:** in the glossary editor, Claude writes a first draft of a definition from the passages where you found the term.
+
+## Sync between computers
+
+Settings → Sync: create an account once (email and password), then sign in with the same details on each computer. Your papers, highlights, glossary and discussions then stay the same everywhere.
+
+- Each computer keeps its own copy, so Marginalia still works offline. Changes upload a moment after you make them and download live while you're online.
+- PDFs upload once and download the first time you open them on the other computer.
+- If both computers change the same item before syncing, the most recent upload wins.
+- The first time a computer signs in, what's in the cloud wins for anything both have, and anything only on that computer is uploaded.
+- The cloud side is a Supabase project; see `supabase/README.md`.
+
+## Connecting Claude
+
+Claude can reply in two ways. Choose one in Settings (`Ctrl+,`):
+
+1. **Your Claude plan, through Claude Code (default).** Marginalia runs the Claude Code app on your computer, so replies count toward your Pro or Max plan, the same as using Claude Code yourself. To set it up, open PowerShell and run `irm https://claude.ai/install.ps1 | iex`, then open a new terminal, run `claude` once and sign in. Settings shows "Connected" when it's ready.
+2. **An Anthropic API key.** Billed per reply on an API account, separate from your plan.
+
+What Claude is told at the start of each conversation:
+
+- **Your research brief**, from Settings. It starts with a suggestion based on the project; edit it to say what you're after.
+- **How Marginalia works**: what the three highlight types mean, how the glossary works, and that it's replying in a thread (`DISCUSS_SYSTEM` in `src/renderer/js/discuss.js`).
+- **The paper's full text**, with page numbers. Very long papers are trimmed to the opening pages and the pages around the passage.
+- **Your other highlights and notes** on that paper, and **your glossary**.
+- **The passage** the thread is about, with your note and the text around it.
+
+Follow-ups only send your new message, because Claude Code keeps the conversation. If that conversation can't be resumed, Marginalia starts a new one with the full context again.
+
+Claude Code runs in a separate folder (`%APPDATA%\Marginalia\claude-workspace`) and gets no file or command tools there, only web search. You can turn web search off in Settings.
+- **Export:** Markdown for the research list, glossary or a paper's notes, or a full `.json` backup.
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+O` | Add PDFs |
+| `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom in / out / fit width |
+| `Ctrl+1` / `Ctrl+2` / `Ctrl+3` | Notes / To research / Glossary |
+| `Ctrl+Shift+B` | Full backup |
+| `Ctrl+,` | Settings |
+| `Esc` | Close the top glossary panel |
+
+## Where your data lives
+
+Your library is a folder of plain files, by default `Documents\Marginalia Library`:
+
+```
+Marginalia Library/
+  papers.json        paper titles, page counts, file references
+  annotations.json   highlights, look-ups and thoughts
+  glossary.json      terms and definitions
+  threads.json       discussions, one per note or paper
+  meta.json          your research brief
+  pdfs/              the PDFs themselves
+```
+
+You can move it from Settings, for example into OneDrive so it's backed up. App settings and the encrypted API key are kept in `%APPDATA%\Marginalia`.
+
+## Project layout
+
+```
+src/
+  main/                 Electron main process (Node)
+    main.js             window, app:// file serving, menu shortcuts, requests from the page
+    preload.js          the bridge: the only things the page can ask the computer to do
+    store.js            reads and writes the library folder
+    settings.js         window size, library location, encrypted API key
+    claude.js           talks to Claude: runs Claude Code (your plan) or calls the API
+  renderer/             the app's interface (runs like a web page)
+    index.html
+    styles.css          all styling; colour and font tokens are at the top
+    assets/sample.pdf   the sample paper
+    js/
+      main.js           start-up and global wiring
+      state.js          shared state
+      storage.js        storage interface (LocalBackend today; a sync backend can slot in here)
+      reader.js         pdf.js rendering, highlights, selecting text
+      glossary.js       term matching, nested hover panels, term editor
+      views.js          library list, notes, to-research list, glossary tab
+      library.js        adding papers, sample paper, exports and backups
+      discuss.js        discussion threads, and the context Claude gets
+      settings.js       settings dialog
+      sample-data.js    example glossary terms for the sample paper
+      dom.js            small helpers
+build/                  app icon for the installer
+```
+
+## Next steps
+
+- **Team sync:** implement the interface in `src/renderer/js/storage.js` with Supabase (logins, database, PDF storage, live updates) and add a "Shared library" option in Settings.
+- **Paper map:** a graph of papers and how they connect, with links suggested from shared references and a reason on each link (written by you or drafted by Claude).
+- **Voice notes** attached to annotations.
+- **Reference suggestions:** read each paper's reference list and suggest relevant papers to add.
+
+Tip: run `git init` here and commit before each change, so you can always roll back.

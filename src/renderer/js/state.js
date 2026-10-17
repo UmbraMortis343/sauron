@@ -1,0 +1,40 @@
+// Shared state. Modules import these objects and change their fields;
+// the objects themselves are never reassigned.
+
+export const KIND = { important: "Important", lookup: "Look up", thought: "Thought", discuss: "Discuss" };
+
+// App data and UI state
+export const S = {
+  backend: null,
+  me: { id: "me" },
+  canWrite: true,
+  claude: { ready: false },  // engine status from the main process
+  brief: "",              // "what I'm researching and why", sent to Claude
+  sync: null,             // cloud sync status from the main process
+  libraryPath: "",
+  papers: new Map(),      // id -> paper
+  anns: new Map(),        // id -> annotation
+  gloss: new Map(),       // id -> glossary term
+  threads: new Map(),     // id -> discussion thread
+  meta: new Map(),
+  thread: null,           // open discussion thread id (shown in the inspector)
+  pending: {},            // threadId -> { reqId, text, status } while Claude is replying
+  threadErrors: {},       // threadId -> { message, code }
+  drafts: {},             // threadId -> unsent composer text
+  cur: null,              // open paper id
+  pendingOpen: null,
+  tab: "notes",
+  filter: "all",
+  showDone: false,
+  focusAnn: null,
+  glSearch: "",
+};
+
+// The open PDF
+export const R = { pdf: null, paperId: null, pages: [], scale: 1, fit: true, token: 0, observer: null };
+
+// Open glossary panels
+export const P = { list: [], openTimer: null, sweepTimer: null, z: 0 };
+
+// Glossary matching index
+export const GL = { re: null, map: new Map() };

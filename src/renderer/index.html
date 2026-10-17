@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' blob: data:">
+<title>Marginalia</title>
+<link rel="stylesheet" href="/node_modules/@fontsource/ibm-plex-sans/400.css">
+<link rel="stylesheet" href="/node_modules/@fontsource/ibm-plex-sans/500.css">
+<link rel="stylesheet" href="/node_modules/@fontsource/ibm-plex-sans/600.css">
+<link rel="stylesheet" href="/node_modules/@fontsource/ibm-plex-sans-condensed/500.css">
+<link rel="stylesheet" href="/node_modules/@fontsource/ibm-plex-sans-condensed/600.css">
+<link rel="stylesheet" href="/node_modules/@fontsource/ibm-plex-mono/400.css">
+<link rel="stylesheet" href="/node_modules/@fontsource/ibm-plex-mono/500.css">
+<link rel="stylesheet" href="/node_modules/@fontsource/literata/400.css">
+<link rel="stylesheet" href="/node_modules/@fontsource/literata/600.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar">
+    <button class="icon rail-toggle" id="railToggle" aria-label="Show library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+    <div class="brand"><b>Marginalia</b><span>research reader</span></div>
+    <div class="spacer"></div>
+    <button class="btn update-btn" id="updateBtn" hidden title="Install the new version and reopen Marginalia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg><span id="updateLabel">Update</span></button>
+    <button class="pill" id="syncPill" data-state="idle" title="Open the library folder"><i></i><span id="syncText">Starting…</span></button>
+    <div class="menu">
+      <button class="btn" id="exportBtn" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg><span class="hide-sm">Export</span></button>
+      <div class="menu-pop" id="exportMenu" hidden>
+        <button data-export="research">To-research list<small>Markdown checklist of terms to look up</small></button>
+        <button data-export="glossary">Glossary<small>Markdown, A to Z</small></button>
+        <button data-export="notes">Notes for this paper<small>Highlights and thoughts in page order</small></button>
+        <button data-export="backup">Full backup<small>Papers, notes and glossary as .json</small></button>
+      </div>
+    </div>
+    <button class="icon" id="settingsBtn" aria-label="Settings" title="Settings (Ctrl+,)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </header>
+
+  <div class="main">
+    <aside class="rail" id="rail" aria-label="Library">
+      <div class="rail-head">
+        <span class="eyebrow">Library</span>
+        <button class="btn primary" id="importBtn" title="Add PDFs (Ctrl+O)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Add PDF</button>
+      </div>
+      <ul class="papers" id="paperList"></ul>
+      <div class="rail-foot" id="railFoot"></div>
+      <input type="file" id="fileInput" accept="application/pdf,.pdf" multiple hidden>
+      <input type="file" id="backupInput" accept="application/json,.json" hidden>
+    </aside>
+
+    <section class="reader" id="reader" aria-label="Reader">
+      <div class="reader-bar" id="readerBar" hidden>
+        <h1 id="paperTitle"></h1>
+        <button class="btn ghost" id="paperThreadBtn" title="Discuss this paper with Claude"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5h14v10H9l-4 4z"/><path d="M9 9h6M9 12h4"/></svg><span class="hide-sm" id="paperThreadLabel">Discuss paper</span></button>
+        <span class="pageno" id="pageNo"></span>
+        <div class="zoom">
+          <button class="icon" id="zoomOut" aria-label="Zoom out" title="Zoom out (Ctrl+-)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 12h12"/></svg></button>
+          <output id="zoomVal">100%</output>
+          <button class="icon" id="zoomIn" aria-label="Zoom in" title="Zoom in (Ctrl+=)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 6v12M6 12h12"/></svg></button>
+          <button class="icon" id="zoomFit" aria-label="Fit width" title="Fit width (Ctrl+0)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12h16M4 12l3-3M4 12l3 3M20 12l-3-3M20 12l-3 3"/></svg></button>
+        </div>
+      </div>
+      <div class="scroller" id="scroller">
+        <div id="pages"></div>
+      </div>
+    </section>
+
+    <aside class="inspector" id="inspector" aria-label="Notes, research list and glossary">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" data-tab="notes" aria-selected="true" title="Ctrl+1">Notes <span class="count" id="cNotes">0</span></button>
+        <button class="tab" role="tab" data-tab="research" aria-selected="false" title="Ctrl+2">To research <span class="count" id="cResearch">0</span></button>
+        <button class="tab" role="tab" data-tab="glossary" aria-selected="false" title="Ctrl+3">Glossary <span class="count" id="cGloss">0</span></button>
+      </div>
+      <div class="pane" id="pane"></div>
+    </aside>
+  </div>
+
+  <nav class="tabbar" id="tabbar" aria-label="Sections">
+    <button data-m="read" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/></svg>Read</button>
+    <button data-m="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5h14v10l-4 4H5z"/><path d="M9 10h6M9 13h4"/></svg>Notes</button>
+    <button data-m="research"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>Research</button>
+    <button data-m="glossary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>Glossary</button>
+  </nav>
+</div>
+<div id="panelRoot"></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="/node_modules/pdfjs-dist/build/pdf.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
