@@ -19,7 +19,13 @@ To debug, press **F5** in VS Code ("Debug Marginalia"). Breakpoints work in `src
 
 ## Updating
 
-Once version 0.3.0 or later is installed, you don't need to run installers by hand. New versions are dropped as `Marginalia Setup X.Y.Z.exe` into the updates folder (by default this project's `dist` folder). Marginalia checks it on start-up, when you switch back to it, and every five minutes. When a newer one is there, an **Update to X.Y.Z** button appears in the top bar: click it and the app closes, updates and reopens. Settings → Updates shows the folder and lets you pick another one.
+You don't run installers by hand. When code with a new version number in `package.json` lands on GitHub, the **Release** GitHub Action builds the Windows installer and uploads it to your cloud account. Every computer signed in to Sync then shows an **Update to X.Y.Z** button in the top bar: click it and Marginalia downloads the update, checks it arrived intact, closes, updates and reopens. It checks on start-up, when you switch back to it, and every five minutes.
+
+So to ship a change: bump `"version"` in `package.json`, commit, push. The build takes about 10 minutes (watch it under the repo's **Actions** tab). Each release is also attached to a GitHub release, for installing on a new computer by hand.
+
+Installers dropped into the updates folder (by default this project's `dist` folder) are offered too. Settings → Updates shows both.
+
+One-time setup: the repo needs a secret called `SUPABASE_SECRET_KEY` (Supabase → Project Settings → API Keys → secret key), so the build can upload.
 
 ## Make an installer
 
@@ -27,7 +33,7 @@ Once version 0.3.0 or later is installed, you don't need to run installers by ha
 npm run dist
 ```
 
-This builds `dist/Marginalia Setup 0.1.0.exe`. Run it to install Marginalia like any other Windows app, with a Start menu entry and a desktop shortcut.
+This builds `dist/Marginalia Setup X.Y.Z.exe` on your own computer, the same thing the GitHub Action builds. Run it to install Marginalia like any other Windows app, with a Start menu entry and a desktop shortcut.
 
 ## Using it
 
@@ -106,6 +112,9 @@ src/
     store.js            reads and writes the library folder
     settings.js         window size, library location, encrypted API key
     claude.js           talks to Claude: runs Claude Code (your plan) or calls the API
+    sync.js             keeps the library in step with your cloud account
+    remote-supabase.js  the cloud side of sync (and update downloads)
+    updates.js          finds, downloads and installs new versions
   renderer/             the app's interface (runs like a web page)
     index.html
     styles.css          all styling; colour and font tokens are at the top
@@ -123,6 +132,9 @@ src/
       sample-data.js    example glossary terms for the sample paper
       dom.js            small helpers
 build/                  app icon for the installer
+scripts/publish-release.js   uploads a built installer to the cloud (used by the Release action)
+.github/workflows/release.yml  builds and publishes a new version when package.json's version changes
+supabase/README.md      what's in the cloud database
 ```
 
 ## Next steps

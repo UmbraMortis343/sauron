@@ -1,0 +1,65 @@
+# Builds the Windows installer whenever the version in package.json changes on
+# main, uploads it to the cloud (so the app's Update button finds it on every
+# computer), and attaches it to a GitHub release for manual installs.
+# Needs one repo secret: SUPABASE_SECRET_KEY (Supabase → Project Settings → API Keys → secret key).
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      needed: ${{ steps.v.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: v
+        run: node scripts/publish-release.js check >> "$GITHUB_OUTPUT"
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+
+  build:
+    needs: check
+    if: needs.check.outputs.needed == 'true'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build installer
+        run: npx electron-builder --win --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Upload to the cloud for in-app updates
+        run: node scripts/publish-release.js upload "dist/Marginalia Setup $VERSION.exe"
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      - name: GitHub release (for installing by hand)
+        run: |
+          gh release view "v$VERSION" >/dev/null 2>&1 && exit 0
+          gh release create "v$VERSION" "dist/Marginalia Setup $VERSION.exe" --title "Marginalia $VERSION" --notes "$(git log -1 --format=%B)" --target "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}

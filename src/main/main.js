@@ -223,13 +223,13 @@ function registerIpc() {
     return true;
   });
 
-  ipcMain.handle("update:check", () => updates.check(settings));
-  ipcMain.handle("update:install", (_e, version) => updates.install(settings, version));
+  ipcMain.handle("update:check", () => updates.check(settings, sync));
+  ipcMain.handle("update:install", (_e, version) => updates.install(settings, sync, version, (pct) => toPage("update:progress", pct)));
   ipcMain.handle("update:chooseFolder", async () => {
     const r = await dialog.showOpenDialog(win, { title: "Choose the folder new Marginalia installers go into", properties: ["openDirectory", "createDirectory"], defaultPath: updates.folderFor(settings) });
-    if (r.canceled || !r.filePaths[0]) return updates.check(settings);
+    if (r.canceled || !r.filePaths[0]) return updates.check(settings, sync);
     settings.write({ updatesFolder: r.filePaths[0] });
-    return updates.check(settings);
+    return updates.check(settings, sync);
   });
   ipcMain.handle("update:reveal", () => { const f = updates.folderFor(settings); fs.mkdirSync(f, { recursive: true }); return shell.openPath(f); });
 }

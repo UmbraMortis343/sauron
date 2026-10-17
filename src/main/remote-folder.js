@@ -29,6 +29,8 @@ function createFolderRemote(dir, storage) {
     },
     async uploadPdf(libraryId, key, bytes) { const f = path.join(dir, "pdfs", libraryId + "-" + key + ".pdf"); if (!fs.existsSync(f)) fs.writeFileSync(f, Buffer.from(bytes)); },
     async downloadPdf(libraryId, key) { try { return new Uint8Array(fs.readFileSync(path.join(dir, "pdfs", libraryId + "-" + key + ".pdf"))); } catch { return null; } },
+    async getRelease() { try { return JSON.parse(fs.readFileSync(path.join(dir, "releases", "latest.json"), "utf8")); } catch { return null; } },
+    async downloadReleasePart(p) { return fs.readFileSync(path.join(dir, "releases", p)); },
     subscribe(libraryId, onChange) { this.unsubscribe(); let t; watcher = fs.watch(dir, () => { clearTimeout(t); t = setTimeout(onChange, 100); }); },
     unsubscribe() { if (watcher) { watcher.close(); watcher = null; } },
   };

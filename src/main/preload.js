@@ -63,6 +63,7 @@ contextBridge.exposeInMainWorld("marginalia", {
     install: (version) => invoke("update:install", version),
     chooseFolder: () => invoke("update:chooseFolder"),
     reveal: () => invoke("update:reveal"),
+    onProgress: (fn) => { const h = (_e, pct) => fn(pct); ipcRenderer.on("update:progress", h); return () => ipcRenderer.removeListener("update:progress", h); },
   },
 
   // menu shortcuts (Ctrl+O, zoom, export…) arrive here

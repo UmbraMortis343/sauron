@@ -153,13 +153,21 @@ function readingSec() {
 function updatesSec() {
   const sec = el("section", { class: "settings-sec", id: "updatesSec" });
   const render = (st) => {
+    const a = st && st.available;
+    const mb = a && a.size ? ` (${Math.round(a.size / 1048576)} MB download)` : "";
     const status = !st ? el("p", { class: "hint", text: "Checking…" })
-      : st.available ? el("div", { class: "status-box ok" }, el("p", {}, el("b", { text: "Version " + st.available.version + " is ready. " }), "Marginalia closes, updates and reopens in a few seconds."),
-          el("div", { class: "row-end", style: "justify-content:flex-start" }, el("button", { class: "btn primary", type: "button", onclick: () => installUpdate(st.available.version) }, "Update now")))
-      : el("p", { class: "ok-text", text: "You're on the newest version in the updates folder (" + st.current + ")." });
+      : a ? el("div", { class: "status-box ok" },
+          el("p", {}, el("b", { text: "Version " + a.version + " is ready. " }), (a.source === "cloud" ? "Marginalia downloads it" + mb + ", then " : "Marginalia ") + "closes, updates and reopens in a few seconds."),
+          a.notes ? el("p", { class: "hint", text: "What's new: " + a.notes }) : null,
+          el("div", { class: "row-end", style: "justify-content:flex-start" }, el("button", { class: "btn primary", type: "button", onclick: () => installUpdate(a.version) }, "Update now")))
+      : el("p", { class: "ok-text", text: "You're up to date (" + st.current + ")." });
+    const cloud = !st ? null
+      : !st.cloud.signedIn ? "Sign in to Sync and new versions arrive here automatically."
+      : st.cloud.error ? "Couldn't check the cloud for updates: " + st.cloud.error
+      : "Checks your cloud account for new versions" + (st.cloud.version ? " (newest there: " + st.cloud.version + ")" : "") + ", and this folder for installers:";
     sec.replaceChildren(
       el("h3", { text: "Updates" }),
-      el("p", { class: "hint", text: "New versions are installers dropped into this folder. When a newer one appears, an Update button shows in the top bar." }),
+      el("p", { class: "hint", text: cloud || "New versions come from your cloud account, or as installers dropped into this folder." }),
       el("div", { class: "path", text: st ? st.folder + (st.folderExists ? "" : " (doesn't exist yet)") : "…" }),
       status,
       el("div", { class: "row-end", style: "justify-content:flex-start" },

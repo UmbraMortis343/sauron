@@ -236,6 +236,10 @@ class Sync {
     } catch { return null; }
   }
 
+  /* ---------- in-app updates through the same account ---------- */
+  async release() { return this.user && this.remote && this.remote.getRelease ? this.remote.getRelease() : null; }
+  async releasePart(p) { return this.remote.downloadReleasePart(p); }
+
   /* ---------- status ---------- */
   serial(fn) { const run = this.busy.then(fn, fn); this.busy = run.catch(() => {}); return run; }
   done() { this.state.lastSync = new Date().toISOString(); this.saveState(); this.setPhase(Object.keys(this.state.dirty).length ? "syncing" : "synced"); }

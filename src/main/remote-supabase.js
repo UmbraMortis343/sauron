@@ -66,6 +66,18 @@ function createSupabaseRemote({ url, key, storage }) {
       return new Uint8Array(await data.arrayBuffer());
     },
 
+    // In-app updates: latest.json describes the newest installer, uploaded in parts by the GitHub build.
+    async getRelease() {
+      const { data, error } = await sb.storage.from("releases").download("latest.json");
+      if (error) { if (/not found|404|400/i.test(String(error.message) + (error.statusCode || ""))) return null; fail(error, "Couldn't check for updates."); }
+      return JSON.parse(await data.text());
+    },
+    async downloadReleasePart(p) {
+      const { data, error } = await sb.storage.from("releases").download(p);
+      if (error) fail(error, "Couldn't download the update.");
+      return Buffer.from(await data.arrayBuffer());
+    },
+
     subscribe(libraryId, onChange) {
       this.unsubscribe();
       channel = sb.channel("docs-" + libraryId)
