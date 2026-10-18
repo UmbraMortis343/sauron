@@ -53,8 +53,7 @@ export function renderSwitcher() {
   const box = $("#libSwitch"); if (!box) return;
   const teams = S.lib.teams || [];
   if (!teams.length) {
-    box.replaceChildren(el("span", { class: "eyebrow", text: "Library" }),
-      S.sync && S.sync.email ? el("button", { class: "linklike small", title: "Make a library to share with your team", onclick: () => import("./settings.js").then((m) => m.openSettings({ focus: "team" })) }, "+ Team library") : null);
+    box.replaceChildren(el("span", { class: "eyebrow", text: "Library" }));
     return;
   }
   const pick = (key) => { if (key !== S.lib.active) window.marginalia.switchLibrary(key); };
@@ -63,10 +62,29 @@ export function renderSwitcher() {
     ...teams.map((t) => el("button", { role: "tab", "aria-selected": String(S.lib.active === t.id), onclick: () => pick(t.id), title: "Shared with your team" }, t.name))));
 }
 
+// Two-people button on each paper in your library: share it with a team,
+// or, if you're not in one yet, go and make one.
+function teamButton(p, row) {
+  const teams = S.lib.teams || [];
+  const shared = teams.filter((t) => (p.sharedTo || []).includes(t.id));
+  const label = !teams.length ? "Share with a team (make a team library first)" : shared.length ? "Shared with " + shared.map((t) => t.name).join(", ") + ". Click to share again or with another team" : "Share with your team";
+  const b = iconBtn("team", label, (e) => {
+    e.stopPropagation();
+    if (!teams.length) { import("./settings.js").then((m) => m.openSettings({ focus: "team" })); return; }
+    const li = row(); const old = $(".share-row", li); if (old) { old.remove(); return; }
+    const box = el("div", { class: "confirm-row share-row" },
+      el("span", { class: "hint", text: "Copy this paper, your highlights, notes and discussions on it, and the terms you looked up, into:" }),
+      el("div", { class: "row" }, ...teams.map((t) => el("button", { class: "btn primary", disabled: (p.sharedTo || []).includes(t.id) ? true : null, onclick: () => sharePaper(p, t, box) }, (p.sharedTo || []).includes(t.id) ? "Already in " + t.name : t.name))));
+    li.append(box);
+  }, "icon team-btn" + (shared.length ? " on" : ""));
+  return b;
+}
+
 async function sharePaper(p, team, row) {
   row.replaceChildren(el("span", { class: "hint", text: "Sharing…" }));
   try {
     const r = await window.marginalia.sharePaper(p.id, team.id);
+    if (r.paper) S.backend.applyRemote([{ collection: "papers", id: p.id, doc: r.paper }]);   // shows it as shared
     toast("Shared with " + r.team + (r.notes ? ", with " + r.notes + " highlight" + (r.notes > 1 ? "s" : "") : "") + (r.threads ? ", " + r.threads + " discussion" + (r.threads > 1 ? "s" : "") : "") + (r.terms ? ", " + r.terms + " glossary term" + (r.terms > 1 ? "s" : "") : "") + ".");
   } catch (e) { toast(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""), true); }
   row.remove();
@@ -90,13 +108,6 @@ export function renderLibrary() {
       onkeydown: (e) => { if (e.key === "Enter" && e.target === li) openPaper(p.id); },
     },
       el("span", { class: "t", text: p.title }),
-      S.lib.active === "personal" && (S.lib.teams || []).length && !p.sample ? iconBtn("share", "Share with your team", () => {
-        const old = $(".confirm-row", li); if (old) { old.remove(); return; }
-        const row = el("div", { class: "confirm-row share-row" },
-          el("span", { class: "hint", text: "Copy this paper, your highlights, notes and discussions on it, and the terms you looked up, into:" }),
-          ...S.lib.teams.map((t) => el("button", { class: "btn primary", disabled: (p.sharedTo || []).includes(t.id) ? true : null, onclick: () => sharePaper(p, t, row) }, (p.sharedTo || []).includes(t.id) ? "Already in " + t.name : t.name)));
-        li.append(row);
-      }, "icon more share") : null,
       iconBtn("more", "Paper options", () => {
         const row = $(".confirm-row", li); if (row) { row.remove(); return; }
         li.append(el("div", { class: "confirm-row" },
@@ -110,8 +121,8 @@ export function renderLibrary() {
         c.thought ? el("span", { class: "d", title: "Thoughts" }, el("i", { class: "dot thought" }), c.thought) : null,
         c.discuss ? el("span", { class: "d", title: "Discussed" }, el("i", { class: "dot discuss" }), c.discuss) : null,
         p.sample ? el("span", { text: "sample" }) : null,
-        (p.sharedTo || []).length ? el("span", { class: "shared-badge", title: "Shared with " + (S.lib.teams || []).filter((t) => p.sharedTo.includes(t.id)).map((t) => t.name).join(", ") }, "shared") : null,
-        S.lib.active !== "personal" && whoWrote({ by: p.addedBy || p.by, byName: p.addedByName || p.byName }) ? el("span", { text: "from " + whoWrote({ by: p.addedBy || p.by, byName: p.addedByName || p.byName }) }) : null));
+        S.lib.active !== "personal" && whoWrote({ by: p.addedBy || p.by, byName: p.addedByName || p.byName }) ? el("span", { text: "from " + whoWrote({ by: p.addedBy || p.by, byName: p.addedByName || p.byName }) }) : null,
+        S.lib.active === "personal" ? teamButton(p, () => li) : null));
     ul.append(li);
   }
   const team = (S.lib.teams || []).find((t) => t.id === S.lib.active);

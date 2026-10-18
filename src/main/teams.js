@@ -135,7 +135,7 @@ class Teams {
     const { id: _p, sharedTo, oaMiss, oaCandidates, ...pd } = paper;
     to.put("papers", paperId, { ...pd, ...stamp, sharedFrom: "personal", sharedAt: Date.now(), addedAt: Date.now() });
     from.put("papers", paperId, { ...paper, sharedTo: [...new Set([...(paper.sharedTo || []), teamId])] });
-    return { team: team.name, ...counts };
+    return { team: team.name, ...counts, paper: from.get("papers", paperId) };
   }
 
   closeAll() { for (const o of this.open.values()) { o.sync.stop().catch(() => {}); o.store.close(); } }
