@@ -1,7 +1,7 @@
 // The reader: opening a PDF, rendering pages lazily with pdf.js, drawing
 // highlights, and turning a text selection into an annotation.
 import { $, $$, el, uid, toast } from "./dom.js";
-import { S, R } from "./state.js";
+import { S, R, byMe, whoWrote } from "./state.js";
 import { markTerms, glossFor, closeAllPanels } from "./glossary.js";
 import { renderAll, renderWelcome, setPane, setTab } from "./views.js";
 import { openThread, threadCount, threadIdFor } from "./discuss.js";
@@ -244,7 +244,7 @@ export function hideTools() { tools.hidden = true; }
 export async function annotate(type, note = "") {
   const s = SEL || readSelection(); if (!s || !R.paperId) return;
   const id = uid();
-  const doc = { paperId: R.paperId, type, text: s.text.slice(0, 1500), note, rects: s.rects, page: s.rects[0].p, y: s.rects[0].y, context: s.context.slice(0, 700), by: S.me.id, at: Date.now() };
+  const doc = { paperId: R.paperId, type, text: s.text.slice(0, 1500), note, rects: s.rects, page: s.rects[0].p, y: s.rects[0].y, context: s.context.slice(0, 700), ...byMe(), at: Date.now() };
   if (type === "lookup") doc.term = s.text.length <= 80 ? s.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "") : s.text.slice(0, 80);
   getSelection().removeAllRanges(); hideTools(); closeThoughtBox(); SEL = null;
   try { await S.backend.put("annotations", id, doc); } catch { toast("Couldn't save that highlight.", true); return null; }

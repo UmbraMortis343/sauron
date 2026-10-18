@@ -1,6 +1,6 @@
 // Settings: your research brief, how Claude connects, and the library folder.
 import { el, modal, toast, copyText } from "./dom.js";
-import { S } from "./state.js";
+import { S, DOWNLOAD_URL } from "./state.js";
 import { refreshClaudeStatus } from "./discuss.js";
 import { renderAll } from "./views.js";
 import { menuTrigger, setMenuTrigger } from "./hlmenu.js";
@@ -115,6 +115,7 @@ export async function openSettings({ focus } = {}) {
       el("p", { class: "hint", text: "Claude reads this at the start of every discussion, along with the paper, your highlights and your glossary." }),
       brief, briefMsg),
     syncSec(),
+    teamSec(),
     claudeSec,
     readingSec(),
     lookupsSec(),
@@ -131,7 +132,8 @@ export async function openSettings({ focus } = {}) {
     el("div", { class: "row-end" }, el("button", { class: "btn primary", type: "button", onclick: () => m.close() }, "Done")));
   const m = modal(box, { onClose: () => { saveBrief(); renderAll(); } });
 
-  if (focus === "sync") { const s = document.getElementById("syncSec"); if (s) { s.scrollIntoView({ block: "start" }); const f = s.querySelector("input"); if (f) f.focus(); } }
+  if (focus === "team") { const s = document.getElementById("teamSec"); if (s) s.scrollIntoView({ block: "start" }); }
+  else if (focus === "sync") { const s = document.getElementById("syncSec"); if (s) { s.scrollIntoView({ block: "start" }); const f = s.querySelector("input"); if (f) f.focus(); } }
   else if (focus === "brief") { brief.focus(); brief.setSelectionRange(brief.value.length, brief.value.length); }
   else if (focus === "claude") claudeSec.scrollIntoView({ block: "start" });
 }
@@ -152,6 +154,89 @@ function lookupsSec() {
       el("div", { class: "row-end", style: "justify-content:flex-start;align-items:center" },
         el("button", { class: "btn", type: "button", onclick: async () => { await window.marginalia.scholar.configure({ openalexKey: key.value.trim() || null }); msg.textContent = key.value.trim() ? "Key saved." : "Key removed."; } }, "Save key"), msg));
   });
+  return sec;
+}
+
+/* ---------- team libraries ---------- */
+function teamSec() {
+  const sec = el("section", { class: "settings-sec", id: "teamSec" });
+  const api = window.marginalia;
+  const call = async (p) => { const r = await p; if (!r.ok) throw new Error(r.message); return r.value; };
+  const refreshTeams = async () => { try { S.lib.teams = await call(api.team.refresh()); } catch {} };
+
+  const render = () => {
+    const st = S.sync || {};
+    if (!st.email) {
+      sec.replaceChildren(el("h3", { text: "Team" }), el("p", { class: "hint", text: "Sign in to Sync above first. Then you can make a team library, or join one with an invite code someone sent you." }));
+      return;
+    }
+    const nameIn = el("input", { type: "text", id: "myName", maxlength: "60", placeholder: "Your name", value: st.myName || "" });
+    const nameMsg = el("span", { class: "hint" });
+    const saveName = async () => {
+      try { await call(api.profile.set(nameIn.value)); S.me.name = nameIn.value.trim(); if (S.sync) S.sync.myName = S.me.name; nameMsg.textContent = "Saved. Your team sees this name on what you write."; }
+      catch (e) { nameMsg.textContent = e.message; }
+    };
+    const teamName = el("input", { type: "text", id: "newTeam", maxlength: "60", placeholder: "Team name, e.g. Project Superman" });
+    const code = el("input", { type: "text", id: "joinCode", maxlength: "24", placeholder: "Invite code", autocomplete: "off", style: "text-transform:uppercase;letter-spacing:.08em" });
+    const msg = el("p", { class: "hint" });
+    sec.replaceChildren(
+      el("h3", { text: "Team" }),
+      el("p", { class: "hint", text: "A team library is shared with everyone in it: papers, highlights, notes, the glossary and discussions with Claude. Your own library stays private. Share a paper into the team with the share button next to it in your library." }),
+      el("div", { class: "field" }, el("label", { for: "myName", text: "Your name (shown to your team)" }),
+        el("div", { class: "row-end", style: "justify-content:flex-start;align-items:center" }, nameIn, el("button", { class: "btn", type: "button", onclick: saveName }, "Save")), nameMsg),
+      ...(S.lib.teams || []).map(teamCard),
+      el("div", { class: "field" }, el("label", { for: "newTeam", text: (S.lib.teams || []).length ? "Make another team library" : "Make a team library" }),
+        el("div", { class: "row-end", style: "justify-content:flex-start" }, teamName, el("button", { class: "btn primary", type: "button", onclick: async () => {
+          if (!st.myName && !nameIn.value.trim()) { msg.textContent = "Add your name first, so your team knows who's who."; nameIn.focus(); return; }
+          if (!st.myName) await saveName();
+          try { const t = await call(api.team.create(teamName.value)); await refreshTeams(); toast("Made “" + t.name + "”. Invite people below."); render(); } catch (e) { msg.textContent = e.message; }
+        } }, "Create"))),
+      el("div", { class: "field" }, el("label", { for: "joinCode", text: "Join a team with an invite code" }),
+        el("div", { class: "row-end", style: "justify-content:flex-start" }, code, el("button", { class: "btn", type: "button", onclick: async () => {
+          if (!st.myName && !nameIn.value.trim()) { msg.textContent = "Add your name first, so your team knows who's who."; nameIn.focus(); return; }
+          if (!st.myName) await saveName();
+          try { const t = await call(api.team.join(code.value)); await refreshTeams(); toast("Joined " + (t.name || "the team") + ". Switch to it at the top of your library."); render(); } catch (e) { msg.textContent = e.message; }
+        } }, "Join"))),
+      msg);
+  };
+
+  const teamCard = (t) => {
+    const list = el("ul", { class: "team-members" }, el("li", { class: "hint", text: "Loading members…" }));
+    const extra = el("div");
+    const loadMembers = async () => {
+      try {
+        const ms = await call(api.team.members(t.id));
+        list.replaceChildren(...ms.map((m) => el("li", {},
+          el("span", { text: m.name + (m.id === S.me.id ? " (you)" : "") }), el("span", { class: "role", text: m.owner ? "owner" : "member" }),
+          t.owner && !m.owner ? el("button", { class: "linklike small", type: "button", onclick: async (e) => {
+            e.currentTarget.replaceWith(el("button", { class: "btn danger", type: "button", onclick: async () => { try { await call(api.team.remove(t.id, m.id)); loadMembers(); } catch (err) { toast(err.message, true); } } }, "Remove " + m.name + "?"));
+          } }, "Remove") : null)));
+      } catch (e) { list.replaceChildren(el("li", { class: "hint", text: e.message })); }
+    };
+    loadMembers();
+    const invite = async () => {
+      try {
+        const inv = await call(api.team.invite(t.id));
+        const text = "Join my Marginalia team, “" + t.name + "”:\n1. Install Marginalia (Windows): " + DOWNLOAD_URL + "\n2. Open it, go to Settings → Sync and create an account, confirm your email, then sign in.\n3. In Settings → Team, enter this invite code: " + inv.code + "\nThe code works for 14 days. Marginalia keeps itself up to date after that.";
+        extra.replaceChildren(el("div", { class: "invite-box" },
+          el("span", { class: "hint", text: "Invite code (works for 14 days, up to 20 people):" }),
+          el("span", { class: "invite-code", text: inv.code }),
+          el("span", { class: "hint" }, "They install Marginalia from ", el("button", { class: "linklike small", type: "button", onclick: () => copyText(DOWNLOAD_URL) }, "the download page"), ", sign in, then enter the code in Settings → Team."),
+          el("div", { class: "row-end", style: "justify-content:flex-start" }, el("button", { class: "btn primary", type: "button", onclick: () => copyText(text) }, "Copy invite message"), el("button", { class: "btn", type: "button", onclick: () => copyText(inv.code) }, "Copy code"))));
+      } catch (e) { toast(e.message, true); }
+    };
+    return el("div", { class: "team-card" },
+      el("h4", { text: t.name + (t.owner ? "  ·  yours" : "") }),
+      list,
+      el("div", { class: "row-end", style: "justify-content:flex-start" },
+        S.lib.active !== t.id ? el("button", { class: "btn", type: "button", onclick: () => api.switchLibrary(t.id) }, "Open this library") : el("span", { class: "hint", text: "Showing now." }),
+        t.owner ? el("button", { class: "btn", type: "button", onclick: invite }, "Invite someone") : null,
+        !t.owner ? el("button", { class: "btn ghost danger", type: "button", onclick: (e) => {
+          e.currentTarget.replaceWith(el("button", { class: "btn danger", type: "button", onclick: async () => { try { await call(api.team.leave(t.id)); await refreshTeams(); toast("You left " + t.name + ". Its folder stays on this computer."); if (S.lib.active === t.id) api.switchLibrary("personal"); else render(); } catch (err) { toast(err.message, true); } } }, "Leave " + t.name + "?"));
+        } }, "Leave team") : null),
+      extra);
+  };
+  render();
   return sec;
 }
 

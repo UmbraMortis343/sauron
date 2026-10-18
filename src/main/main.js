@@ -11,6 +11,7 @@ const claude = require("./claude");
 const updates = require("./updates");
 const scholar = require("./scholar");
 const { Sync } = require("./sync");
+const { Teams } = require("./teams");
 
 const ROOT = path.join(__dirname, "..", "..");
 const RENDERER = path.join(ROOT, "src", "renderer");
@@ -25,9 +26,19 @@ if (!app.requestSingleInstanceLock()) app.quit();
 if (process.platform === "win32") app.setAppUserModelId("nz.karthik.marginalia");
 
 let win = null;
-let store = null;
+let store = null;          // your personal library
 let quitting = false;
-let sync = null;
+let sync = null;           // its Sync (also holds your sign-in)
+let teams = null;          // team libraries (see teams.js)
+let lastTeamCheck = 0, teamsReady = false;
+// Which library the window shows: "personal" or a team id.
+const activeKey = () => { const a = settings.read().activeLibrary; return a && a !== "personal" && teams && teams.get(a) ? a : "personal"; };
+const cur = () => { const k = activeKey(); return k === "personal" ? store : teams.get(k).store; };
+const curSync = () => { const k = activeKey(); return k === "personal" ? sync : teams.get(k).sync; };
+function syncStatus() {
+  const st = curSync().status();
+  return { ...st, email: sync.user ? sync.user.email : st.email, userId: sync.user ? sync.user.id : null, myName: settings.read().myName || null, active: activeKey(), teams: teams ? teams.list() : [] };
+}
 const toPage = (channel, payload) => { if (win && !win.isDestroyed()) win.webContents.send(channel, payload); };
 
 const defaultLibrary = () => path.join(app.getPath("documents"), "Marginalia Library");
@@ -101,7 +112,11 @@ function createWindow() {
   win.on("resize", debounce(remember, 400));
   win.on("move", debounce(remember, 400));
   win.on("closed", () => { win = null; });
-  win.on("focus", () => { if (sync && sync.user) sync.schedulePull(200); });
+  win.on("focus", () => {
+    if (!sync || !sync.user) return;
+    curSync().schedulePull(200);
+    if (Date.now() - lastTeamCheck > 60000) { lastTeamCheck = Date.now(); teams.refresh().then(() => toPage("sync:status", syncStatus())).catch(() => {}); }
+  });
 
   if (DEV) win.webContents.openDevTools({ mode: "detach" });
 }
@@ -155,28 +170,47 @@ function buildMenu() {
 
 /* ---------- requests from the page ---------- */
 function registerIpc() {
-  ipcMain.handle("lib:load", () => store.all());
-  ipcMain.handle("lib:put", (_e, c, id, doc) => { store.put(c, id, doc); return true; });
-  ipcMain.handle("lib:del", (_e, c, id) => { store.del(c, id); return true; });
+  ipcMain.handle("lib:load", () => cur().all());
+  ipcMain.handle("lib:put", (_e, c, id, doc) => { cur().put(c, id, doc); return true; });
+  ipcMain.handle("lib:del", (_e, c, id) => { cur().del(c, id); return true; });
 
-  ipcMain.handle("pdf:save", (_e, key, bytes) => store.savePdf(key, bytes));
-  ipcMain.handle("pdf:load", async (_e, key) => (await store.loadPdf(key)) || (sync ? await sync.fetchPdf(key) : null));
+  ipcMain.handle("pdf:save", (_e, key, bytes) => cur().savePdf(key, bytes));
+  ipcMain.handle("pdf:load", async (_e, key) => (await cur().loadPdf(key)) || (curSync() ? await curSync().fetchPdf(key) : null));
 
-  ipcMain.handle("sync:status", () => sync.status());
+  ipcMain.handle("sync:status", () => syncStatus());
   ipcMain.handle("sync:signIn", (_e, email, password) => sync.signIn(email, password));
   ipcMain.handle("sync:signUp", (_e, email, password) => sync.signUp(email, password));
-  ipcMain.handle("sync:signOut", () => sync.signOut());
-  ipcMain.handle("sync:now", () => sync.syncNow());
+  ipcMain.handle("sync:signOut", async () => { await teams.signedOut(); settings.write({ activeLibrary: "personal", myName: null }); const r = await sync.signOut(); if (win) win.webContents.reload(); return r; });
+  ipcMain.handle("sync:now", async () => { await curSync().syncNow(); teams.refresh().catch(() => {}); return syncStatus(); });
   ipcMain.handle("sync:configure", (_e, patch) => sync.configure(patch || {}));
-  ipcMain.handle("pdf:delete", (_e, key) => store.deletePdf(key));
+  ipcMain.handle("pdf:delete", (_e, key) => cur().deletePdf(key));
 
-  ipcMain.handle("lib:info", () => ({ path: store.dir, isDefault: store.dir === defaultLibrary(), migrated: store.migrated }));
+  ipcMain.handle("lib:info", () => ({ path: cur().dir, isDefault: cur().dir === defaultLibrary(), migrated: cur().migrated, active: activeKey(), personal: activeKey() === "personal" }));
   // Full-text search over everything in the library, and indexing papers' text for it.
-  ipcMain.handle("lib:search", (_e, q, opts) => store.search(q, opts || {}));
-  ipcMain.handle("lib:indexText", (_e, paperId, pages) => store.indexText(paperId, pages));
-  ipcMain.handle("lib:textIndexed", () => store.textIndexed());
+  ipcMain.handle("lib:search", (_e, q, opts) => cur().search(q, opts || {}));
+  ipcMain.handle("lib:indexText", (_e, paperId, pages) => cur().indexText(paperId, pages));
+  ipcMain.handle("lib:textIndexed", () => cur().textIndexed());
+  // Libraries: yours and your teams'. Switching reloads the window onto the other one.
+  ipcMain.handle("lib:libraries", () => ({ active: activeKey(), teams: teams.list(), signedIn: !!sync.user }));
+  ipcMain.handle("lib:switch", (_e, key) => { settings.write({ activeLibrary: key === "personal" || teams.get(key) ? key : "personal" }); if (win) win.webContents.reload(); return true; });
+  ipcMain.handle("lib:share", async (_e, paperId, teamId) => {
+    if (activeKey() !== "personal") throw new Error("Share papers from your own library.");
+    return teams.share(paperId, teamId, store, { id: sync.user ? sync.user.id : "me", name: settings.read().myName || (sync.user && sync.user.email) || "Me" });
+  });
+  const teamCall = (fn) => async (...args) => { try { return { ok: true, value: await fn(...args) }; } catch (e) { return { ok: false, message: e.message }; } };
+  ipcMain.handle("team:create", teamCall((_e, name) => teams.create(name)));
+  ipcMain.handle("team:join", teamCall((_e, code) => teams.join(code)));
+  ipcMain.handle("team:invite", teamCall((_e, id) => teams.invite(id)));
+  ipcMain.handle("team:members", teamCall((_e, id) => teams.members(id)));
+  ipcMain.handle("team:remove", teamCall((_e, id, userId) => teams.removeMember(id, userId)));
+  ipcMain.handle("team:leave", teamCall(async (_e, id) => { const r = await teams.leave(id); if (activeKey() === "personal" && settings.read().activeLibrary === id) settings.write({ activeLibrary: "personal" }); return r; }));
+  ipcMain.handle("team:rename", teamCall((_e, id, name) => teams.rename(id, name)));
+  ipcMain.handle("team:refresh", teamCall(() => teams.refresh()));
+  ipcMain.handle("profile:get", teamCall(async () => { const p = await teams.profile(); if (p && p.name) settings.write({ myName: p.name }); return p; }));
+  ipcMain.handle("profile:set", teamCall((_e, name) => teams.setProfile(name)));
   ipcMain.handle("lib:reveal", () => shell.openPath(store.dir));
   ipcMain.handle("lib:change", async () => {
+    if (activeKey() !== "personal") return { changed: false, message: "Team libraries keep their own folder. Switch to your library to move it." };
     const r = await dialog.showOpenDialog(win, {
       title: "Choose a folder for your Marginalia library",
       properties: ["openDirectory", "createDirectory"],
@@ -264,8 +298,24 @@ app.whenReady().then(async () => {
     await store.init();
   }
 
-  sync = new Sync({ settings, onRemoteChanges: (changes) => toPage("lib:remote", changes), onStatus: (st) => toPage("sync:status", st) });
+  sync = new Sync({
+    settings,
+    onRemoteChanges: (changes) => { if (activeKey() === "personal") toPage("lib:remote", changes); },
+    onStatus: (st) => {
+      if (!teams) return;
+      if (activeKey() === "personal") toPage("sync:status", syncStatus());
+      // Once signed in and synced, open (or start syncing) your team libraries.
+      if (st.phase === "synced" && !teamsReady) { teamsReady = true; teams.refresh().then(() => toPage("sync:status", syncStatus())).catch(() => { teamsReady = false; }); }
+      if (st.phase === "signed-out") teamsReady = false;
+    },
+  });
   sync.attach(store);
+  teams = new Teams({
+    settings, account: sync,
+    onRemoteChanges: (id, changes) => { if (activeKey() === id) toPage("lib:remote", changes); },
+    onStatus: (id) => { if (activeKey() === id) toPage("sync:status", syncStatus()); },
+  });
+  await teams.openCached();   // so a team library opens straight away, even offline
   registerIpc();
   buildMenu();
   createWindow();
@@ -286,8 +336,9 @@ app.on("before-quit", (e) => {
   e.preventDefault();
   quitting = true;
   // Upload anything still pending (briefly), then finish writing the library.
-  const pushed = sync && sync.user ? Promise.race([sync.push().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]) : Promise.resolve();
-  pushed.then(() => store.flushAll()).catch(() => {}).finally(() => { store.close(); app.quit(); });
+  const engines = sync && sync.user ? [sync, ...(teams ? [...teams.open.values()].map((o) => o.sync) : [])] : [];
+  const pushed = Promise.race([Promise.all(engines.map((s) => s.push().catch(() => {}))), new Promise((r) => setTimeout(r, 3000))]);
+  pushed.then(() => store.flushAll()).catch(() => {}).finally(() => { store.close(); if (teams) teams.closeAll(); app.quit(); });
 });
 
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });

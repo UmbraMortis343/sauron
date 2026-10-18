@@ -23,6 +23,21 @@ contextBridge.exposeInMainWorld("marginalia", {
   indexText: (paperId, pages) => invoke("lib:indexText", paperId, pages),
   textIndexed: () => invoke("lib:textIndexed"),
   revealLibrary: () => invoke("lib:reveal"),
+  // your library and team libraries
+  libraries: () => invoke("lib:libraries"),
+  switchLibrary: (key) => invoke("lib:switch", key),
+  sharePaper: (paperId, teamId) => invoke("lib:share", paperId, teamId),
+  team: {
+    create: (name) => invoke("team:create", name),
+    join: (code) => invoke("team:join", code),
+    invite: (id) => invoke("team:invite", id),
+    members: (id) => invoke("team:members", id),
+    remove: (id, userId) => invoke("team:remove", id, userId),
+    leave: (id) => invoke("team:leave", id),
+    rename: (id, name) => invoke("team:rename", id, name),
+    refresh: () => invoke("team:refresh"),
+  },
+  profile: { get: () => invoke("profile:get"), set: (name) => invoke("profile:set", name) },
   changeLibrary: () => invoke("lib:change"),
 
   // saving exports through the system Save dialog

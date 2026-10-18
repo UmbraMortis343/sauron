@@ -4,7 +4,7 @@
 // works, the paper's full text, your highlights and glossary, and the passage
 // the thread is about.
 import { $, el, uid, ago, toast, renderMarkdown, copyText, norm, searchGoogle } from "./dom.js";
-import { S, R, KIND } from "./state.js";
+import { S, R, KIND, byMe, whoWrote } from "./state.js";
 import { markTerms, glossFor, openGlossaryEditor } from "./glossary.js";
 import { renderInspector, paperAnns } from "./views.js";
 
@@ -129,7 +129,8 @@ function focusBlock(t) {
     (a.context ? `\nSurrounding text: ${a.context}` : "") + "\n</focus>";
 }
 
-const who = (m) => (m.role === "claude" ? "Claude" : m.ask ? "Reader (asking you)" : "Reader (a note, not addressed to you)");
+// In a team library several people write in one discussion; Claude is told who.
+const who = (m) => (m.role === "claude" ? "Claude" : (whoWrote(m) ? "Teammate " + whoWrote(m) : "Reader") + (m.ask ? " (asking you)" : " (a note, not addressed to you)"));
 
 async function buildPrompts(t, newMsg) {
   const prior = t.messages.filter((m) => m.id !== newMsg.id);
@@ -186,7 +187,7 @@ export async function send(threadId, text, ask) {
   text = String(text || "").trim(); if (!text) return;
   const cur = getThread(threadId); if (!cur) return;
   const t = { ...cur, messages: [...cur.messages] };
-  const msg = { id: uid(), role: "me", ask: !!ask, text, at: Date.now() };
+  const msg = { id: uid(), role: "me", ask: !!ask, text, at: Date.now(), ...byMe() };
   t.messages.push(msg);
   delete S.drafts[threadId];
   delete S.threadErrors[threadId];
@@ -329,7 +330,7 @@ function messageNode(m, t) {
   } else body.textContent = m.text;
   return el("div", { class: "msg " + (m.role === "claude" ? "claude" : "me") + (m.role === "me" && !m.ask ? " note-only" : "") },
     el("div", { class: "msg-meta" },
-      el("b", { text: m.role === "claude" ? "Claude" : "You" }),
+      el("b", { text: m.role === "claude" ? "Claude" : whoWrote(m) || "You" }),
       m.role === "me" && !m.ask ? el("span", { text: "note" }) : null,
       el("span", { text: ago(m.at) }),
       m.role === "claude" ? el("span", { class: "engine", text: m.engine === "api" ? "API" : "your plan" }) : null),
@@ -375,7 +376,7 @@ function suggestionCard(m, t, sg, i) {
   const add = async () => {
     if (isGloss) {
       const id = uid();
-      await S.backend.put("glossary", id, { term: sg.term, aliases: [], def: sg.def, source: "Discussion with Claude", by: S.me.id, at: Date.now() }).catch(() => toast("Couldn't add it.", true));
+      await S.backend.put("glossary", id, { term: sg.term, aliases: [], def: sg.def, source: "Discussion with Claude", ...byMe(), at: Date.now() }).catch(() => toast("Couldn't add it.", true));
       toast("Added “" + sg.term + "”. It's now underlined wherever it appears.");
     } else if (!(await appendNote(t, sg.text))) return;
     markFiled(t, m, i, "added");

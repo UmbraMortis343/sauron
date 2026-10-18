@@ -9,7 +9,7 @@ function createFolderRemote(dir, storage) {
   const dbFile = path.join(dir, "db.json");
   const read = () => { try { return JSON.parse(fs.readFileSync(dbFile, "utf8")); } catch { return { users: {}, libraries: {}, docs: {}, clock: 0 }; } };
   const write = (db) => { const tmp = dbFile + "." + process.pid + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(db)); fs.renameSync(tmp, dbFile); };
-  let me = null, watcher = null;
+  let me = null; const watchers = new Map();
   try { me = JSON.parse(storage.getItem("test-user") || "null"); } catch {}
   const remember = (u) => { me = u; storage.setItem("test-user", JSON.stringify(u)); return u; };
   const stamp = (db) => { db.clock += 1; return new Date(Date.UTC(2026, 0, 1) + db.clock).toISOString(); };
@@ -21,7 +21,17 @@ function createFolderRemote(dir, storage) {
     async signIn(email, password) { const u = read().users[email]; if (!u || u.password !== password) throw new Error("Invalid login credentials"); return remember({ id: u.id, email }); },
     async signOut() { this.unsubscribe(); me = null; storage.removeItem("test-user"); },
     // Drop a file called "reject" in the folder to make library creation fail (tests recovery).
-    async ensureLibrary() { if (fs.existsSync(path.join(dir, "reject"))) throw new Error('new row violates row-level security policy for table "libraries"'); const db = read(); let lib = Object.entries(db.libraries).find(([, l]) => l.owner === me.id); if (lib) return lib[0]; const id = "lib-" + me.id; db.libraries[id] = { owner: me.id }; write(db); return id; },
+    async ensureLibrary() { if (fs.existsSync(path.join(dir, "reject"))) throw new Error('new row violates row-level security policy for table "libraries"'); const db = read(); let lib = Object.entries(db.libraries).find(([, l]) => l.owner === me.id && (l.kind || "personal") === "personal"); if (lib) return lib[0]; const id = "lib-" + me.id; db.libraries[id] = { owner: me.id, kind: "personal" }; write(db); return id; },
+    // teams (no access rules here: this is only a test stand-in)
+    async teams() { const db = read(); return Object.entries(db.libraries).filter(([id, l]) => l.kind === "team" && (l.owner === me.id || (db.members || {})[id + "|" + me.id])).map(([id, l]) => ({ id, name: l.name, owner: l.owner === me.id })); },
+    async createTeam(name) { const db = read(); const id = "team-" + Object.keys(db.libraries).length; db.libraries[id] = { owner: me.id, kind: "team", name }; write(db); return { id, name, owner: true }; },
+    async createInvite(libraryId, code) { const db = read(); (db.invites ||= {})[code] = { library: libraryId }; write(db); return { code, expires: new Date(Date.now() + 14 * 864e5).toISOString() }; },
+    async joinTeam(code) { const db = read(); const inv = (db.invites || {})[String(code).trim().toUpperCase()]; if (!inv) throw new Error("That invite code isn't valid any more. Ask for a new one."); (db.members ||= {})[inv.library + "|" + me.id] = true; write(db); return inv.library; },
+    async members(libraryId) { const db = read(); const l = db.libraries[libraryId]; const name = (id) => ((db.profiles || {})[id] || "Teammate"); return [{ id: l.owner, name: name(l.owner), owner: true, role: "owner" }, ...Object.keys(db.members || {}).filter((k) => k.startsWith(libraryId + "|")).map((k) => { const id = k.split("|")[1]; return { id, name: name(id), owner: false, role: "editor" }; })]; },
+    async removeMember(libraryId, userId) { const db = read(); delete (db.members || {})[libraryId + "|" + userId]; write(db); },
+    async renameTeam(libraryId, name) { const db = read(); db.libraries[libraryId].name = name; write(db); },
+    async getProfile() { const n = (read().profiles || {})[me && me.id]; return n ? { name: n } : null; },
+    async setProfile(name) { const db = read(); (db.profiles ||= {})[me.id] = name; write(db); },
     async push(libraryId, rows) { const db = read(); for (const r of rows) db.docs[`${libraryId}|${r.collection}|${r.id}`] = { library_id: libraryId, collection: r.collection, id: r.id, data: r.data, deleted: r.deleted, updated_at: stamp(db) }; write(db); },
     async pull(libraryId, cursor, limit = 500) {
       return Object.values(read().docs).filter((d) => d.library_id === libraryId && (!cursor || d.updated_at >= cursor))
@@ -31,8 +41,8 @@ function createFolderRemote(dir, storage) {
     async downloadPdf(libraryId, key) { try { return new Uint8Array(fs.readFileSync(path.join(dir, "pdfs", libraryId + "-" + key + ".pdf"))); } catch { return null; } },
     async getRelease() { try { return JSON.parse(fs.readFileSync(path.join(dir, "releases", "latest.json"), "utf8")); } catch { return null; } },
     async downloadReleasePart(p) { return fs.readFileSync(path.join(dir, "releases", p)); },
-    subscribe(libraryId, onChange) { this.unsubscribe(); let t; watcher = fs.watch(dir, () => { clearTimeout(t); t = setTimeout(onChange, 100); }); },
-    unsubscribe() { if (watcher) { watcher.close(); watcher = null; } },
+    subscribe(libraryId, onChange) { this.unsubscribe(libraryId); let t; watchers.set(libraryId, fs.watch(dir, () => { clearTimeout(t); t = setTimeout(onChange, 100); })); },
+    unsubscribe(libraryId) { for (const [id, w] of [...watchers]) if (!libraryId || id === libraryId) { w.close(); watchers.delete(id); } },
   };
 }
 

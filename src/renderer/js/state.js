@@ -3,10 +3,19 @@
 
 export const KIND = { important: "Important", lookup: "Look up", thought: "Thought", discuss: "Discuss" };
 
+// Who wrote something, for team libraries ("by" is your account id; "me" in older records).
+export const byMe = () => ({ by: S.me.id, ...(S.me.name ? { byName: S.me.name } : {}) });
+export const isMine = (d) => !d || !d.by || d.by === "me" || d.by === S.me.id;
+export const whoWrote = (d) => (isMine(d) ? null : d.byName || "A teammate");
+
+// Where teammates download Marginalia (a public page with only the installer, no code).
+export const DOWNLOAD_URL = "https://github.com/UmbraMortis343/marginalia-releases/releases/latest";
+
 // App data and UI state
 export const S = {
   backend: null,
-  me: { id: "me" },
+  me: { id: "me", name: null },
+  lib: { active: "personal", teams: [] },   // which library is showing, and your teams
   canWrite: true,
   claude: { ready: false },  // engine status from the main process
   brief: "",              // "what I'm researching and why", sent to Claude

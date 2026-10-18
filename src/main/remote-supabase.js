@@ -8,7 +8,7 @@ function createSupabaseRemote({ url, key, storage }) {
   const sb = createClient(url, key, {
     auth: { storage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "marginalia-auth" },
   });
-  let channel = null;
+  const channels = new Map();   // library id -> realtime channel
 
   const fail = (error, fallback) => { const e = new Error((error && error.message) || fallback); e.code = error && (error.code || error.status); throw e; };
 
@@ -30,12 +30,59 @@ function createSupabaseRemote({ url, key, storage }) {
 
     // The library this account syncs into. Creates one the first time.
     async ensureLibrary() {
-      const { data, error } = await sb.from("libraries").select("id,name").order("created_at", { ascending: true }).limit(1);
+      const me = (await this.user()) || {};
+      const { data, error } = await sb.from("libraries").select("id").eq("kind", "personal").eq("owner", me.id).order("created_at", { ascending: true }).limit(1);
       if (error) fail(error, "Couldn't reach your library.");
       if (data.length) return data[0].id;
-      const ins = await sb.from("libraries").insert({ name: "My library" }).select("id").single();
+      const ins = await sb.from("libraries").insert({ name: "My library", kind: "personal" }).select("id").single();
       if (ins.error) fail(ins.error, "Couldn't create your library.");
       return ins.data.id;
+    },
+
+    /* ---------- teams ---------- */
+    async teams() {
+      const { data, error } = await sb.from("libraries").select("id,name,owner,created_at").eq("kind", "team").order("created_at");
+      if (error) fail(error, "Couldn't load your teams.");
+      const me = (await this.user()) || {};
+      return data.map((l) => ({ id: l.id, name: l.name, owner: l.owner === me.id }));
+    },
+    async createTeam(name) {
+      const { data, error } = await sb.from("libraries").insert({ name, kind: "team" }).select("id,name").single();
+      if (error) fail(error, "Couldn't create the team.");
+      return { id: data.id, name: data.name, owner: true };
+    },
+    async createInvite(libraryId, code) {
+      const { data, error } = await sb.from("library_invites").insert({ code, library_id: libraryId }).select("code,expires_at").single();
+      if (error) fail(error, "Couldn't make an invite code.");
+      return { code: data.code, expires: data.expires_at };
+    },
+    async joinTeam(code) {
+      const { data, error } = await sb.rpc("join_library", { invite_code: code });
+      if (error) fail(error, "Couldn't join with that code.");
+      return data;
+    },
+    async members(libraryId) {
+      const { data, error } = await sb.rpc("team_members", { lib: libraryId });
+      if (error) fail(error, "Couldn't load the team.");
+      return data.map((m) => ({ id: m.user_id, name: m.name, owner: m.is_owner, role: m.role }));
+    },
+    async removeMember(libraryId, userId) {
+      const { error } = await sb.from("library_members").delete().eq("library_id", libraryId).eq("user_id", userId);
+      if (error) fail(error, "Couldn't remove them.");
+    },
+    async renameTeam(libraryId, name) {
+      const { error } = await sb.from("libraries").update({ name }).eq("id", libraryId);
+      if (error) fail(error, "Couldn't rename the team.");
+    },
+    async getProfile() {
+      const me = await this.user(); if (!me) return null;
+      const { data } = await sb.from("profiles").select("display_name").eq("user_id", me.id).maybeSingle();
+      return data ? { name: data.display_name } : null;
+    },
+    async setProfile(name) {
+      const me = await this.user(); if (!me) return;
+      const { error } = await sb.from("profiles").upsert({ user_id: me.id, display_name: name, updated_at: new Date().toISOString() });
+      if (error) fail(error, "Couldn't save your name.");
     },
 
     async push(libraryId, rows) {
@@ -79,12 +126,15 @@ function createSupabaseRemote({ url, key, storage }) {
     },
 
     subscribe(libraryId, onChange) {
-      this.unsubscribe();
-      channel = sb.channel("docs-" + libraryId)
+      this.unsubscribe(libraryId);
+      channels.set(libraryId, sb.channel("docs-" + libraryId)
         .on("postgres_changes", { event: "*", schema: "public", table: "docs", filter: `library_id=eq.${libraryId}` }, () => onChange())
-        .subscribe();
+        .subscribe());
     },
-    async unsubscribe() { if (channel) { const c = channel; channel = null; await sb.removeChannel(c).catch(() => {}); } },
+    // One library's live updates, or all of them.
+    async unsubscribe(libraryId) {
+      for (const [id, c] of [...channels]) if (!libraryId || id === libraryId) { channels.delete(id); await sb.removeChannel(c).catch(() => {}); }
+    },
   };
 }
 

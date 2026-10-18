@@ -1,7 +1,7 @@
 // Everything drawn outside the PDF: library list, welcome screen, and the
 // inspector tabs (notes, to-research list, glossary).
-import { $, $$, el, norm, ago, iconBtn, searchGoogle } from "./dom.js";
-import { S, R, KIND } from "./state.js";
+import { $, $$, el, norm, ago, iconBtn, searchGoogle, toast } from "./dom.js";
+import { S, R, KIND, whoWrote } from "./state.js";
 import { glossFor, openPanel, openGlossaryEditor } from "./glossary.js";
 import { openPaper, gotoAnn, fitWidth } from "./reader.js";
 import { deletePaper, loadSample, removeExamples, exportKind } from "./library.js";
@@ -48,13 +48,40 @@ export function setPane(p) {
 }
 
 /* ---------- library rail ---------- */
+// "My library | Team" at the top of the rail.
+export function renderSwitcher() {
+  const box = $("#libSwitch"); if (!box) return;
+  const teams = S.lib.teams || [];
+  if (!teams.length) {
+    box.replaceChildren(el("span", { class: "eyebrow", text: "Library" }),
+      S.sync && S.sync.email ? el("button", { class: "linklike small", title: "Make a library to share with your team", onclick: () => import("./settings.js").then((m) => m.openSettings({ focus: "team" })) }, "+ Team library") : null);
+    return;
+  }
+  const pick = (key) => { if (key !== S.lib.active) window.marginalia.switchLibrary(key); };
+  box.replaceChildren(el("div", { class: "seg lib-seg", role: "tablist", "aria-label": "Libraries" },
+    el("button", { role: "tab", "aria-selected": String(S.lib.active === "personal"), onclick: () => pick("personal"), title: "Your own library" }, "My library"),
+    ...teams.map((t) => el("button", { role: "tab", "aria-selected": String(S.lib.active === t.id), onclick: () => pick(t.id), title: "Shared with your team" }, t.name))));
+}
+
+async function sharePaper(p, team, row) {
+  row.replaceChildren(el("span", { class: "hint", text: "Sharing…" }));
+  try {
+    const r = await window.marginalia.sharePaper(p.id, team.id);
+    toast("Shared with " + r.team + (r.notes ? ", with " + r.notes + " highlight" + (r.notes > 1 ? "s" : "") : "") + (r.threads ? ", " + r.threads + " discussion" + (r.threads > 1 ? "s" : "") : "") + (r.terms ? ", " + r.terms + " glossary term" + (r.terms > 1 ? "s" : "") : "") + ".");
+  } catch (e) { toast(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""), true); }
+  row.remove();
+}
+
 export function renderLibrary() {
+  renderSwitcher();
   if ($("#paperList input")) return;   // don't wipe a rename in progress
   const ul = $("#paperList"); ul.replaceChildren();
   const list = [...S.papers.values()].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
   const counts = {};
   for (const a of S.anns.values()) (counts[a.paperId] ||= { important: 0, lookup: 0, thought: 0, discuss: 0 })[a.type]++;
-  if (!list.length) ul.append(el("li", { class: "empty" }, el("b", { text: "No papers yet" }), "Add a PDF to start reading. Everything you highlight stays linked to the page it came from."));
+  if (!list.length) ul.append(S.lib.active !== "personal"
+    ? el("li", { class: "empty" }, el("b", { text: "Nothing shared yet" }), "Add a PDF here, or share one from My library with the share button next to it. Everyone in the team sees it, with everyone's highlights and notes.")
+    : el("li", { class: "empty" }, el("b", { text: "No papers yet" }), "Add a PDF to start reading. Everything you highlight stays linked to the page it came from."));
   for (const p of list) {
     const c = counts[p.id] || { important: 0, lookup: 0, thought: 0, discuss: 0 };
     const li = el("li", {
@@ -63,6 +90,13 @@ export function renderLibrary() {
       onkeydown: (e) => { if (e.key === "Enter" && e.target === li) openPaper(p.id); },
     },
       el("span", { class: "t", text: p.title }),
+      S.lib.active === "personal" && (S.lib.teams || []).length && !p.sample ? iconBtn("share", "Share with your team", () => {
+        const old = $(".confirm-row", li); if (old) { old.remove(); return; }
+        const row = el("div", { class: "confirm-row share-row" },
+          el("span", { class: "hint", text: "Copy this paper, your highlights, notes and discussions on it, and the terms you looked up, into:" }),
+          ...S.lib.teams.map((t) => el("button", { class: "btn primary", disabled: (p.sharedTo || []).includes(t.id) ? true : null, onclick: () => sharePaper(p, t, row) }, (p.sharedTo || []).includes(t.id) ? "Already in " + t.name : t.name)));
+        li.append(row);
+      }, "icon more share") : null,
       iconBtn("more", "Paper options", () => {
         const row = $(".confirm-row", li); if (row) { row.remove(); return; }
         li.append(el("div", { class: "confirm-row" },
@@ -75,14 +109,17 @@ export function renderLibrary() {
         c.lookup ? el("span", { class: "d", title: "Look up" }, el("i", { class: "dot lookup" }), c.lookup) : null,
         c.thought ? el("span", { class: "d", title: "Thoughts" }, el("i", { class: "dot thought" }), c.thought) : null,
         c.discuss ? el("span", { class: "d", title: "Discussed" }, el("i", { class: "dot discuss" }), c.discuss) : null,
-        p.sample ? el("span", { text: "sample" }) : null));
+        p.sample ? el("span", { text: "sample" }) : null,
+        (p.sharedTo || []).length ? el("span", { class: "shared-badge", title: "Shared with " + (S.lib.teams || []).filter((t) => p.sharedTo.includes(t.id)).map((t) => t.name).join(", ") }, "shared") : null,
+        S.lib.active !== "personal" && whoWrote({ by: p.addedBy || p.by, byName: p.addedByName || p.byName }) ? el("span", { text: "from " + whoWrote({ by: p.addedBy || p.by, byName: p.addedByName || p.byName }) }) : null));
     ul.append(li);
   }
+  const team = (S.lib.teams || []).find((t) => t.id === S.lib.active);
   const foot = $("#railFoot"); foot.replaceChildren(
-    el("span", { text: "Your library is a folder of files on this computer." }),
+    el("span", { text: team ? "Shared with everyone in " + team.name + "." : "Your library is a folder of files on this computer." }),
     el("div", { class: "row" },
       el("button", { class: "linklike", onclick: () => window.marginalia.revealLibrary() }, "Open library folder"),
-      !list.some((p) => p.sample) ? el("button", { class: "linklike", onclick: () => loadSample(false) }, "Add the sample paper") : null,
+      !team && !list.some((p) => p.sample) ? el("button", { class: "linklike", onclick: () => loadSample(false) }, "Add the sample paper") : null,
       el("button", { class: "linklike", onclick: () => $("#backupInput").click() }, "Restore a backup")));
 }
 
@@ -167,7 +204,7 @@ function annCard(a) {
       : el("button", { class: "btn ghost", onclick: () => openGlossaryEditor({ term: a.term || a.text }) }, "Define")) : null,
     el("button", { class: "btn ghost danger", onclick: (e) => { e.currentTarget.replaceWith(el("button", { class: "btn danger", onclick: () => S.backend.del("annotations", a.id).catch(() => {}) }, "Delete")); } }, "Delete"));
   card.append(...[
-    el("div", { class: "card-top" }, el("span", { class: "kind " + a.type, text: KIND[a.type] }), el("span", { text: "p. " + a.page }), el("span", { class: "by", text: ago(a.at || Date.now()) })),
+    el("div", { class: "card-top" }, el("span", { class: "kind " + a.type, text: KIND[a.type] }), el("span", { text: "p. " + a.page }), whoWrote(a) ? el("span", { class: "who", text: whoWrote(a) }) : null, el("span", { class: "by", text: ago(a.at || Date.now()) })),
     el("blockquote", { text: a.text, title: "Show in paper", onclick: () => gotoAnn(a.id) }),
     a.note ? el("div", { class: "note", text: a.note }) : null,
     actions,

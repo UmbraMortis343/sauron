@@ -45,16 +45,20 @@ function secureStorage() {
   };
 }
 
+// One Sync per library. Your personal library's Sync owns the sign-in; each
+// team library gets its own Sync that borrows it (`account`) and syncs a fixed
+// cloud library (`fixedLibrary`) into its own folder, with its own state file.
 class Sync {
-  constructor({ settings, onRemoteChanges, onStatus }) {
+  constructor({ settings, onRemoteChanges, onStatus, stateFile = "sync-state.json", fixedLibrary = null, account = null }) {
     this.settings = settings;
+    this.stateFile = stateFile; this.fixedLibrary = fixedLibrary; this.account = account;
     this.onRemoteChanges = onRemoteChanges;
     this.onStatus = onStatus;
     this.store = null;
     this.unlisten = null;
     this.remote = null;
     this.user = null;
-    this.state = Object.assign({ libraryId: null, libraryDir: null, cursor: null, seen: [], dirty: {}, lastSync: null }, readJson("sync-state.json", {}));
+    this.state = Object.assign({ libraryId: null, libraryDir: null, cursor: null, seen: [], dirty: {}, lastSync: null }, readJson(stateFile, {}));
     this.phase = "off";       // off | signed-out | syncing | synced | offline | error
     this.message = "";
     this.version = 0;          // bumps on every local change, so a push knows what it covered
@@ -70,6 +74,7 @@ class Sync {
   configured() { return !!process.env.MARGINALIA_TEST_REMOTE || !!(this.config().url && this.config().key); }
 
   buildRemote() {
+    if (this.account) return (this.remote = this.account.buildRemote());
     if (this.remote) return this.remote;
     const storage = secureStorage();
     if (process.env.MARGINALIA_TEST_REMOTE) this.remote = createFolderRemote(process.env.MARGINALIA_TEST_REMOTE, storage);
@@ -94,7 +99,8 @@ class Sync {
   async start() {
     if (!this.configured()) return this.setPhase("off");
     const remote = this.buildRemote();
-    try { this.user = await remote.user(); } catch { this.user = null; }
+    if (this.account) this.user = this.account.user;
+    else try { this.user = await remote.user(); } catch { this.user = null; }
     if (!this.user) return this.setPhase("signed-out");
     await this.begin();
   }
@@ -110,7 +116,7 @@ class Sync {
     clearInterval(this.interval);
     this.interval = setInterval(() => this.syncNow().catch(() => {}), 60 * 1000);
     try {
-      const lib = await this.remote.ensureLibrary();
+      const lib = this.fixedLibrary || await this.remote.ensureLibrary();
       if (this.state.libraryId !== lib) { this.state.libraryId = lib; this.state.cursor = null; this.state.seen = []; await this.firstSync(); }
       else { await this.pull(); await this.push(); }
       if (!this.connected) this.remote.subscribe(lib, () => this.schedulePull(300));
@@ -132,6 +138,13 @@ class Sync {
     if (r.needsConfirm) { this.setPhase("signed-out", "Check your email and click the confirmation link, then sign in here."); return { ...this.status(), needsConfirm: true }; }
     this.user = r; this.begin();
     return this.status();
+  }
+  // A team library's Sync stops when you sign out or leave the team.
+  async stop() {
+    clearInterval(this.interval); clearTimeout(this.pushTimer); clearTimeout(this.pullTimer);
+    if (this.remote && this.state.libraryId) await this.remote.unsubscribe(this.state.libraryId);
+    if (this.unlisten) this.unlisten();
+    this.user = null; this.connected = false;
   }
   async signOut() {
     clearInterval(this.interval);
@@ -257,11 +270,11 @@ class Sync {
   status() {
     return {
       configured: this.configured(), phase: this.phase, message: this.message,
-      email: this.user ? this.user.email : null, lastSync: this.state.lastSync,
+      email: this.user ? this.user.email : null, userId: this.user ? this.user.id : null, lastSync: this.state.lastSync,
       pending: Object.keys(this.state.dirty).length, server: this.remote ? this.remote.kind : null,
     };
   }
-  saveState() { try { writeJson("sync-state.json", this.state); } catch {} }
+  saveState() { try { writeJson(this.stateFile, this.state); } catch {} }
   configure(patch) {
     const cur = this.settings.read().sync || {};
     this.settings.write({ sync: { ...cur, url: (patch.url ?? cur.url ?? "").trim() || null, key: (patch.key ?? cur.key ?? "").trim() || null } });

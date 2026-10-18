@@ -241,7 +241,7 @@ export function openGlossaryEditor({ id, term, fromKey, def } = {}) {
       term: t,
       aliases: tAka.value.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 12),
       def: tDef.value.trim(), source: tSrc.value.trim(),
-      by: (target && target.by) || S.me.id, at: (target && target.at) || Date.now(),
+      by: (target && target.by) || S.me.id, byName: (target && target.byName) || S.me.name || undefined, at: (target && target.at) || Date.now(),
       editedAt: Date.now(),
     };
     m.close();

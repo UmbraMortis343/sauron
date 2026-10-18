@@ -2,7 +2,7 @@
 // save it for later. Saved references (and saved suggestions from the paper
 // map) live in the "refs" collection and show in the To research tab.
 import { $, el, toast, searchGoogle, hashText } from "./dom.js";
-import { S, R } from "./state.js";
+import { S, R, byMe, whoWrote } from "./state.js";
 import { bibliography, findAuthorYear, resolveEntry, findInLitmaps, openWork, workLine, identifyPaper } from "./scholar.js";
 
 let menu = null;
@@ -112,7 +112,7 @@ async function openRefMenu(cit, x, y) {
     node.style.top = Math.max(56, Math.min(innerHeight - h - 8, y + 6)) + "px";
   };
   async function saveRef() {
-    const doc = { paperId, num: cit.kind === "num" ? cit.num : null, label: cit.label, raw: state.raw || cit.label, page: cit.rect ? cit.rect.p : null, rect: cit.rect || null, work: state.work || null, status: "open", note: "", source: "citation", by: S.me.id, at: Date.now() };
+    const doc = { paperId, num: cit.kind === "num" ? cit.num : null, label: cit.label, raw: state.raw || cit.label, page: cit.rect ? cit.rect.p : null, rect: cit.rect || null, work: state.work || null, status: "open", note: "", source: "citation", ...byMe(), at: Date.now() };
     try { await S.backend.put("refs", id, doc); toast("Saved " + cit.label + " to References to follow up."); } catch { toast("Couldn't save that reference.", true); }
     draw();
   }
@@ -151,7 +151,7 @@ export function showRefInList(id) {
 export async function saveSuggestion(w, why, kind) {
   const id = "r-w-" + (w.id || w.doi || hashText(w.title));
   if (S.refs.has(id)) return toast("Already in References to follow up.");
-  await S.backend.put("refs", id, { paperId: null, raw: w.title, work: w, why, kind, source: "suggestion", status: "open", note: "", by: S.me.id, at: Date.now() });
+  await S.backend.put("refs", id, { paperId: null, raw: w.title, work: w, why, kind, source: "suggestion", status: "open", note: "", ...byMe(), at: Date.now() });
   toast("Saved “" + (w.title.length > 60 ? w.title.slice(0, 58).trim() + "…" : w.title) + "” to follow up.");
 }
 
@@ -184,6 +184,7 @@ export function refCard(r) {
     el("div", { class: "term" }, w ? w.title : (r.raw || r.label || "Reference").slice(0, 160), r.status === "done" ? el("span", { class: "badge", text: "Followed up" }) : null),
     w ? el("div", { class: "ref-meta", text: workLine(w) + (w.topic && w.topic.field ? " · " + w.topic.field : "") }) : el("div", { class: "hint", text: "Not matched to a known paper yet. Google or Litmaps can still find it." }),
     from,
+    whoWrote(r) ? el("div", { class: "hint", text: "Saved by " + whoWrote(r) }) : null,
     r.note ? el("div", { class: "note", text: r.note }) : null,
     el("div", { class: "card-actions" },
       w ? el("button", { class: "btn ghost", onclick: () => openWork(w) }, "Open") : null,

@@ -1,7 +1,7 @@
 // Quick menu on a highlight: click it (or hover, set in Settings) to chat with
 // Claude, edit the note, change its type, file it into the glossary, or delete it.
 import { $, el, toast, searchGoogle, GOOGLE_SVG } from "./dom.js";
-import { S, R, KIND } from "./state.js";
+import { S, R, KIND, whoWrote } from "./state.js";
 import { openGlossaryEditor, glossFor } from "./glossary.js";
 import { openThread, threadIdFor, threadCount, lastClaudeText } from "./discuss.js";
 import { focusAnnotation } from "./reader.js";
@@ -81,7 +81,7 @@ function fill(mode) {
 
   node.append(el("div", { class: "hm-head" },
     el("span", { class: "kind " + a.type, text: KIND[a.type] }),
-    el("span", { class: "hm-page", text: "p. " + a.page }),
+    el("span", { class: "hm-page", text: "p. " + a.page + (whoWrote(a) ? " · " + whoWrote(a) : "") }),
     el("q", { class: "hm-text", text: a.text })));
 
   if (mode === "note") {

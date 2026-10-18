@@ -4,7 +4,7 @@ import { S, R, P } from "./state.js";
 import { LocalBackend } from "./storage.js";
 import { rebuildGlossIndex, remarkAllPages, refreshPanels, initPanelEvents, closeTopPanel } from "./glossary.js";
 import { openPaper, closeReader, refreshHighlights, initReaderEvents, hideTools, toolsVisible, thoughtBoxOpen, closeThoughtBox, annotate, openThoughtBox, discussSelection, zoomBy, fitWidth } from "./reader.js";
-import { renderAll, renderInspector, setTab, setPane, setSync } from "./views.js";
+import { renderAll, renderInspector, setTab, setPane, setSync, renderSwitcher } from "./views.js";
 import { importFiles, loadSample, restoreBackup, exportKind, indexLibraryText } from "./library.js";
 import { openSettings } from "./settings.js";
 import { initUpdates } from "./updates.js";
@@ -31,6 +31,9 @@ async function boot() {
 
   const lib = await api.libraryInfo();
   S.libraryPath = lib.path;
+  const libs = await api.libraries();
+  S.lib = { active: libs.active, teams: libs.teams };
+  document.body.dataset.library = libs.active === "personal" ? "personal" : "team";
   if (lib.migrated) toast("Your library now lives in one database file, library.db (" + lib.migrated.count + " records moved). The old files are kept in " + lib.migrated.backup.split(/[\\/]/).pop() + ".");
   showSync(await api.sync.status());
   api.sync.onStatus(showSync);
@@ -45,11 +48,12 @@ async function boot() {
   S.backend.subscribe("links", (list) => { S.links = new Map(list.map((d) => [d.id, d])); onData("links"); });
   S.backend.subscribe("meta", (list) => { S.meta = new Map(list.map((d) => [d.id, d])); S.brief = (S.meta.get("brief") || {}).text || ""; onData("meta"); });
 
-  // First run: a suggested research brief so Claude has context from day one.
-  if (!S.backend.get("meta", "brief")) await S.backend.put("meta", "brief", { text: SUGGESTED_BRIEF, suggested: true, at: Date.now() });
-
   // Index papers' text for search, in the background.
   setTimeout(indexLibraryText, 3000);
+  if (S.lib.active !== "personal") return;   // team libraries start empty: no sample, no starter brief
+
+  // First run: a suggested research brief so Claude has context from day one.
+  if (!S.backend.get("meta", "brief")) await S.backend.put("meta", "brief", { text: SUGGESTED_BRIEF, suggested: true, at: Date.now() });
 
   // First run: open the sample so there's something to try.
   if (S.papers.size === 0 && !S.backend.get("meta", "sampled")) {
@@ -166,6 +170,10 @@ boot();
 // The pill in the top bar shows where your library is saved and how sync is doing.
 function showSync(st) {
   S.sync = st;
+  // who you are (for "by" on what you write) and which teams you're in
+  if (st.userId) S.me = { id: st.userId, name: st.myName || (st.email ? st.email.split("@")[0] : null) };
+  if (st.teams) S.lib.teams = st.teams;
+  renderSwitcher();
   const ago = st.lastSync ? new Date(st.lastSync).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
   const views = {
     off: ["local", "Saved on this computer", "Library folder: " + (S.libraryPath || "") + "\nClick to open it."],

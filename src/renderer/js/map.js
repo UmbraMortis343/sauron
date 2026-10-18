@@ -4,7 +4,7 @@
 //   • a side panel shows the selected paper or link, and suggestions to read next
 //   • select papers and export them for Litmaps, or look one up there
 import { $, el, toast, uid, searchGoogle } from "./dom.js";
-import { S } from "./state.js";
+import { S, byMe, whoWrote } from "./state.js";
 import { identifyPaper, setPaperMatch, findInLitmaps, exportForLitmaps, openWork, workLine } from "./scholar.js";
 import { computeSuggestions, dismiss, libraryWorks } from "./recs.js";
 import { saveSuggestion } from "./refs.js";
@@ -446,7 +446,7 @@ function edgePane(e) {
   const save = async () => {
     const reason = ta.value.trim();
     const reasonBy = ta.dataset.draft && reason === ta.dataset.draft ? "claude" : doc && doc.reason === reason ? doc.reasonBy : "you";
-    await S.backend.put("links", linkId(e.a, e.b), { a: e.a, b: e.b, kind: (doc && doc.kind) || "auto", reason, reasonBy, by: S.me.id, at: Date.now() });
+    await S.backend.put("links", linkId(e.a, e.b), { a: e.a, b: e.b, kind: (doc && doc.kind) || "auto", reason, reasonBy, ...byMe(), at: Date.now() });
     toast(reason ? "Reason saved." : "Saved.");
   };
   const draft = el("button", { class: "btn", onclick: () => draftReason(e, ta, status, draft) }, "Draft with Claude");
@@ -465,7 +465,7 @@ function edgePane(e) {
 function startLink(a, b) {
   const id = linkId(a, b);
   const cur = S.links.get(id);
-  S.backend.put("links", id, { ...(cur || {}), a: cur ? cur.a : a, b: cur ? cur.b : b, kind: "user", reason: (cur && cur.reason) || "", reasonBy: (cur && cur.reasonBy) || null, by: S.me.id, at: Date.now() })
+  S.backend.put("links", id, { ...(cur || {}), a: cur ? cur.a : a, b: cur ? cur.b : b, kind: "user", reason: (cur && cur.reason) || "", reasonBy: (cur && cur.reasonBy) || null, ...byMe(), at: Date.now() })
     .then(() => { M.sel.clear(); M.edge = pairKey(a, b); M.tab = "details"; renderMap(); setTimeout(() => { const t = document.querySelector(".map-detail textarea"); if (t) t.focus(); }, 50); });
 }
 

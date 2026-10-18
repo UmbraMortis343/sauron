@@ -32,7 +32,7 @@ export async function addPdf(bytes, fallbackTitle, extra = {}) {
   try { ref = await S.backend.storePdf(bytes, hash); }
   catch { toast("Couldn't save that PDF to the library folder.", true); return; }
   const id = "p" + hash;
-  await S.backend.put("papers", id, { title, ref, pages, size: bytes.byteLength, hash, addedBy: S.me.id, addedAt: Date.now(), ...extra }).catch(() => {});
+  await S.backend.put("papers", id, { title, ref, pages, size: bytes.byteLength, hash, addedBy: S.me.id, addedByName: S.me.name || undefined, addedAt: Date.now(), ...extra }).catch(() => {});
   if (S.cur !== id) openPaper(id);
   return id;
 }
