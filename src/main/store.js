@@ -21,6 +21,7 @@ const { DatabaseSync } = require("node:sqlite");
 const COLLECTIONS = ["papers", "annotations", "glossary", "threads", "meta", "refs", "links"];
 const KEY_RE = /^[a-z0-9-]{1,80}$/i;
 const SCHEMA = 1;
+const TEXT_VERSION = "2";   // bump to rebuild every paper's text index
 
 // What each kind of record contributes to search: a title and a body.
 function searchable(c, d) {
@@ -73,6 +74,9 @@ class LibraryStore {
       CREATE TABLE IF NOT EXISTS info (key TEXT PRIMARY KEY, value TEXT);
     `);
     db.prepare("INSERT OR REPLACE INTO info (key, value) VALUES ('schema', ?)").run(String(SCHEMA));
+    // Text indexed by 0.8.0–0.10.2 could come from the wrong paper; drop it once so it's redone.
+    const tv = db.prepare("SELECT value FROM info WHERE key = 'textVersion'").get();
+    this.resetText = !tv || tv.value !== TEXT_VERSION;
     this.q = {
       put: db.prepare("INSERT INTO docs (collection, id, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (collection, id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at"),
       del: db.prepare("DELETE FROM docs WHERE collection = ? AND id = ?"),
@@ -86,6 +90,13 @@ class LibraryStore {
       textAdd: db.prepare("INSERT OR REPLACE INTO page_text (paper_id, page, text) VALUES (?, ?, ?)"),
       textHas: db.prepare("SELECT DISTINCT paper_id FROM page_text"),
     };
+    if (this.resetText) {
+      this.tx(() => {
+        for (const r of db.prepare("SELECT paper_id, page FROM page_text").all()) this.unindex("page", r.paper_id + ":" + r.page);
+        db.exec("DELETE FROM page_text");
+        db.prepare("INSERT OR REPLACE INTO info (key, value) VALUES ('textVersion', ?)").run(TEXT_VERSION);
+      });
+    }
     if (fresh) await this.importJson();
     for (const r of this.q.all.all()) {
       if (!COLLECTIONS.includes(r.collection)) continue;

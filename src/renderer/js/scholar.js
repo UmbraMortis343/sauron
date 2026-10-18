@@ -14,7 +14,7 @@ const api = () => window.marginalia.scholar;
 const pageText = (tc) => tc.items.map((i) => i.str + (i.hasEOL ? "\n" : "")).join("");
 
 async function withPdf(paper, fn) {
-  if (R.pdf && R.paperId === paper.id) return fn(R.pdf);
+  if (R.pdf && R.pdfFor === paper.id) return fn(R.pdf);
   const bytes = await S.backend.loadPdf(paper.ref); if (!bytes) return null;
   const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false }).promise;
   try { return await fn(pdf); } finally { pdf.destroy(); }

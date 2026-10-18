@@ -13,7 +13,7 @@ import { applyFind } from "./search.js";
 export function closeReader() {
   R.token++;
   if (R.pdf && R.pdf.destroy) R.pdf.destroy();
-  R.pdf = null; R.paperId = null; R.pages = []; S.cur = null;
+  R.pdf = null; R.pdfFor = null; R.paperId = null; R.pages = []; S.cur = null;
   $("#pages").replaceChildren(); $("#readerBar").hidden = true;
   renderWelcome();
 }
@@ -38,7 +38,7 @@ export async function openPaper(id) {
   catch { $("#pages").replaceChildren(el("div", { class: "loading", text: "This file couldn't be read as a PDF." })); return; }
   if (token !== R.token) { pdf.destroy(); return; }
   if (R.pdf && R.pdf.destroy) R.pdf.destroy();
-  R.pdf = pdf;
+  R.pdf = pdf; R.pdfFor = id;   // which paper this file is (R.paperId changes before the file has loaded)
 
   const pages = [];
   for (let i = 1; i <= pdf.numPages; i++) {
