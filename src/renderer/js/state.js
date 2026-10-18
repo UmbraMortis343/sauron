@@ -9,7 +9,7 @@ export const isMine = (d) => !d || !d.by || d.by === "me" || d.by === S.me.id;
 export const whoWrote = (d) => (isMine(d) ? null : d.byName || "A teammate");
 
 // Where teammates download Marginalia (a public page with only the installer, no code).
-export const DOWNLOAD_URL = "https://github.com/UmbraMortis343/marginalia-releases/releases/latest";
+export const DOWNLOAD_URL = "https://github.com/UmbraMortis343/sauron/releases/latest";
 
 // App data and UI state
 export const S = {

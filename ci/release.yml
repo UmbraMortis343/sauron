@@ -70,7 +70,7 @@ jobs:
         if: env.RELEASES_TOKEN != ''
         run: |
           cp "dist/Marginalia Setup $VERSION.exe" Marginalia-Setup.exe
-          gh release view "v$VERSION" -R UmbraMortis343/marginalia-releases >/dev/null 2>&1 && exit 0
-          gh release create "v$VERSION" Marginalia-Setup.exe -R UmbraMortis343/marginalia-releases --title "Marginalia $VERSION" --latest --notes "Download **Marginalia-Setup.exe** below and run it. After that, Marginalia keeps itself up to date (sign in under Settings → Sync)."
+          gh release view "v$VERSION" -R UmbraMortis343/sauron >/dev/null 2>&1 && exit 0
+          gh release create "v$VERSION" Marginalia-Setup.exe -R UmbraMortis343/sauron --title "Marginalia $VERSION" --latest --notes "Download **Marginalia-Setup.exe** below and run it. After that, Marginalia keeps itself up to date (sign in under Settings → Sync)."
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}

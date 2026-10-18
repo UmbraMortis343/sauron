@@ -81,7 +81,7 @@ Your own library stays private. A **team library** is a second library shared wi
 - **Share a paper:** in My library, click the share icon next to a paper. It copies the PDF, your highlights, notes and discussions on it, and the glossary terms you looked up, into the team library. From then on the two copies are separate.
 - In the team library, things other people wrote show their name.
 - Each team library is a separate folder on your computer, `Documents\Marginalia Teams\<team>`, and it syncs the same way your own library does.
-- **Download page:** teammates install from `github.com/UmbraMortis343/marginalia-releases`, a public repo holding only the installer, no code. The Release action publishes to it when the repo has a `RELEASES_TOKEN` secret. After that, the app updates itself through the cloud like yours does.
+- **Download page:** teammates install from `github.com/UmbraMortis343/sauron`, a public repo holding only the installer, no code. The Release action publishes to it when the repo has a `RELEASES_TOKEN` secret. After that, the app updates itself through the cloud like yours does.
 
 ## Connecting Claude
 
