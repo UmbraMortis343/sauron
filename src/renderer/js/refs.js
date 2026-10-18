@@ -14,28 +14,59 @@ export function closeRefMenu() { if (menu) { menu.remove(); menu = null; } }
 function citationAt(x, y) {
   const caret = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
   if (!caret || caret.startContainer.nodeType !== 3) return null;
-  const node = caret.startContainer, span = node.parentElement;
-  if (!span || !span.closest(".textLayer")) return null;
-  // join with neighbouring spans: pdf.js sometimes splits "[" and "11]"
-  const prev = span.previousElementSibling, next = span.nextElementSibling;
-  const before = prev && prev.tagName === "SPAN" ? prev.textContent : "", after = next && next.tagName === "SPAN" ? next.textContent : "";
-  const text = before + node.textContent + after, at = before.length + caret.startOffset;
+  const node = caret.startContainer;
+  const layer = node.parentElement && node.parentElement.closest(".textLayer");
+  if (!layer) return null;
+  // Citations are often split into many pieces ("[", "12", ", ", "15", ",", "21", "]"),
+  // sometimes across a line break, so read the text around the click across pieces.
+  const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: (n) => (n.nodeType === 3 || n.tagName === "BR" ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
+  const items = []; let ci = -1;
+  while (walker.nextNode()) { const n = walker.currentNode; if (n === node) ci = items.length; items.push(n); }
+  if (ci < 0) return null;
+  const segs = []; let text = "";
+  for (let i = Math.max(0, ci - 14); i < Math.min(items.length, ci + 15); i++) {
+    const n = items[i];
+    const t = n.nodeType === 3 ? n.nodeValue : " ";
+    // pdf.js leaves no space between pieces on different lines; add one at line breaks
+    if (n.nodeType === 3 && text && i > 0 && items[i - 1].nodeType === 3 && items[i - 1].parentElement && n.parentElement && items[i - 1].parentElement.closest("span") !== n.parentElement.closest("span")) {
+      const a = items[i - 1].parentElement.getBoundingClientRect(), b = n.parentElement.getBoundingClientRect();
+      if (Math.abs(a.top - b.top) > a.height * 0.6 && !/\s$/.test(text)) text += " ";
+    }
+    segs.push({ n, start: text.length, end: text.length + t.length });
+    text += t;
+  }
+  const at = segs.find((g) => g.n === node).start + caret.startOffset;
+  const segFor = (s0, e0) => segs.find((g) => g.n.nodeType === 3 && s0 >= g.start && e0 <= g.end);
 
   let l = at, r = at;
-  while (l > 0 && at - l < 60 && text[l - 1] !== "[" && text[l - 1] !== "]") l--;
-  while (r < text.length && r - at < 60 && text[r] !== "]" && text[r] !== "[") r++;
+  while (l > 0 && at - l < 80 && text[l - 1] !== "[" && text[l - 1] !== "]") l--;
+  while (r < text.length && r - at < 80 && text[r] !== "]" && text[r] !== "[") r++;
+  const numbersIn = (inner) => {
+    const nums = [];
+    for (const part of inner.split(/[,;]/)) {
+      const m = part.trim().match(/^(\d{1,3})\s*[–—-]\s*(\d{1,3})$/);
+      if (m) { for (let n = +m[1]; n <= +m[2] && nums.length < 30; n++) nums.push(n); } else if (/^\d{1,3}$/.test(part.trim())) nums.push(+part.trim());
+    }
+    return nums;
+  };
+  const numberAt = (lo, hi, nums) => { let s0 = at, e0 = at; while (s0 > lo && /\d/.test(text[s0 - 1])) s0--; while (e0 < hi && /\d/.test(text[e0])) e0++; return { s0, e0, n: /^\d+$/.test(text.slice(s0, e0)) ? +text.slice(s0, e0) : nums[0] }; };
   if (text[l - 1] === "[" && text[r] === "]") {
     const inner = text.slice(l, r);
-    if (/^[\d\s,–—\-]+$/.test(inner) && /\d/.test(inner)) {
-      const nums = [];
-      for (const part of inner.split(",")) {
-        const m = part.trim().match(/^(\d{1,3})\s*[–—-]\s*(\d{1,3})$/);
-        if (m) { for (let n = +m[1]; n <= +m[2] && nums.length < 30; n++) nums.push(n); } else if (/^\d{1,3}$/.test(part.trim())) nums.push(+part.trim());
-      }
-      // the number under the pointer, else the first one
-      let s = at, e = at; while (s > l && /\d/.test(text[s - 1])) s--; while (e < r && /\d/.test(text[e])) e++;
-      const under = /^\d+$/.test(text.slice(s, e)) ? +text.slice(s, e) : nums[0];
-      return { kind: "num", num: under, nums, label: "[" + under + "]", rect: rectFor(node, before.length, s, e) };
+    if (/^[\d\s,;–—\-]+$/.test(inner) && /\d/.test(inner)) {
+      const nums = numbersIn(inner); const u = numberAt(l, r, nums);
+      const g = segFor(u.s0, u.e0);
+      return { kind: "num", num: u.n, nums, label: "[" + u.n + "]", rect: g ? rectFor(g.n, g.start, u.s0, u.e0) : null };
+    }
+  }
+  // superscript citations ("…shape¹²˒¹⁵"): small digits set above the line
+  const host = node.parentElement.closest(".textLayer > span") || node.parentElement;
+  const tok = numberAt(Math.max(0, at - 20), Math.min(text.length, at + 20), []);
+  if (tok.n && /^[\d,–\-\s]+$/.test(host.textContent.trim())) {
+    const h = host.getBoundingClientRect().height;
+    const sib = [host.previousElementSibling, host.nextElementSibling].filter((e) => e && e.tagName === "SPAN").map((e) => e.getBoundingClientRect().height);
+    if (sib.length && h < Math.max(...sib) * 0.8) {
+      const nums = numbersIn(host.textContent); const g = segFor(tok.s0, tok.e0);
+      return { kind: "num", num: tok.n, nums: nums.length ? nums : [tok.n], label: "[" + tok.n + "]", rect: g ? rectFor(g.n, g.start, tok.s0, tok.e0) : null };
     }
   }
   // author–year: "Smith et al., 2020", "Smith and Lee (2019)", "Smith, 2020"
@@ -68,8 +99,8 @@ export function initRefEvents() {
   $("#pages").addEventListener("contextmenu", (e) => {
     if (!R.paperId) return;
     const cit = citationAt(e.clientX, e.clientY);
-    if (!cit) return;
     e.preventDefault();
+    if (!cit) { if (e.target.closest && e.target.closest(".textLayer")) toast("Right-click directly on a citation, like the 12 in [12] or “Smith et al., 2020”."); return; }
     openRefMenu(cit, e.clientX, e.clientY);
   });
   document.addEventListener("pointerdown", (e) => { if (menu && !(e.target.closest && e.target.closest(".refmenu"))) closeRefMenu(); }, true);
