@@ -6,6 +6,7 @@ const path = require("node:path");
 
 function createFolderRemote(dir, storage) {
   fs.mkdirSync(path.join(dir, "pdfs"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "voice"), { recursive: true });
   const dbFile = path.join(dir, "db.json");
   const read = () => { try { return JSON.parse(fs.readFileSync(dbFile, "utf8")); } catch { return { users: {}, libraries: {}, docs: {}, clock: 0 }; } };
   const write = (db) => { const tmp = dbFile + "." + process.pid + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(db)); fs.renameSync(tmp, dbFile); };
@@ -38,6 +39,8 @@ function createFolderRemote(dir, storage) {
         .sort((a, b) => a.updated_at.localeCompare(b.updated_at) || a.collection.localeCompare(b.collection) || a.id.localeCompare(b.id)).slice(0, limit);
     },
     async uploadPdf(libraryId, key, bytes) { const f = path.join(dir, "pdfs", libraryId + "-" + key + ".pdf"); if (!fs.existsSync(f)) fs.writeFileSync(f, Buffer.from(bytes)); },
+    async uploadVoice(libraryId, key, bytes) { const f = path.join(dir, "voice", libraryId + "-" + key + ".webm"); if (!fs.existsSync(f)) fs.writeFileSync(f, Buffer.from(bytes)); },
+    async downloadVoice(libraryId, key) { try { return new Uint8Array(fs.readFileSync(path.join(dir, "voice", libraryId + "-" + key + ".webm"))); } catch { return null; } },
     async downloadPdf(libraryId, key) { try { return new Uint8Array(fs.readFileSync(path.join(dir, "pdfs", libraryId + "-" + key + ".pdf"))); } catch { return null; } },
     async getRelease() { try { return JSON.parse(fs.readFileSync(path.join(dir, "releases", "latest.json"), "utf8")); } catch { return null; } },
     async downloadReleasePart(p) { return fs.readFileSync(path.join(dir, "releases", p)); },

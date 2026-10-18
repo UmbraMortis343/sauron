@@ -1,7 +1,7 @@
 // Marginalia — Electron main process.
 // Creates the window, serves the page from the app:// scheme, owns the
 // library on disk, and answers the page's requests from preload.js.
-const { app, BrowserWindow, protocol, net, ipcMain, dialog, shell, Menu, nativeTheme, screen } = require("electron");
+const { app, BrowserWindow, protocol, net, ipcMain, dialog, shell, Menu, nativeTheme, screen, session } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const { pathToFileURL } = require("node:url");
@@ -184,6 +184,12 @@ function registerIpc() {
   ipcMain.handle("sync:now", async () => { await curSync().syncNow(); teams.refresh().catch(() => {}); return syncStatus(); });
   ipcMain.handle("sync:configure", (_e, patch) => sync.configure(patch || {}));
   ipcMain.handle("pdf:delete", (_e, key) => cur().deletePdf(key));
+  ipcMain.handle("voice:save", (_e, key, bytes) => {
+    if (!(bytes instanceof Uint8Array) || bytes.length > 10 * 1024 * 1024) throw new Error("That recording is too long.");
+    return cur().saveVoice(key, bytes);
+  });
+  ipcMain.handle("voice:load", async (_e, key) => (await cur().loadVoice(key)) || (curSync() ? await curSync().fetchVoice(key) : null));
+  ipcMain.handle("voice:delete", (_e, key) => cur().deleteVoice(key));
 
   ipcMain.handle("lib:info", () => ({ path: cur().dir, isDefault: cur().dir === defaultLibrary(), migrated: cur().migrated, active: activeKey(), personal: activeKey() === "personal" }));
   // Full-text search over everything in the library, and indexing papers' text for it.
@@ -318,6 +324,11 @@ app.whenReady().then(async () => {
   await teams.openCached();   // so a team library opens straight away, even offline
   registerIpc();
   buildMenu();
+  // The microphone is for voice notes only: audio yes, camera no.
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb, details) => {
+    if (permission === "media") return cb(!(details.mediaTypes || []).includes("video"));
+    cb(true);
+  });
   createWindow();
   win.webContents.once("did-finish-load", () => sync.start());
 

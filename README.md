@@ -41,7 +41,8 @@ This builds `dist/Marginalia Setup X.Y.Z.exe` on your own computer, the same thi
 - **Getting started:** a checklist in the bottom corner ticks itself off as you try each part of the app. Each step has a **Show me** button. The **?** in the top bar brings it back, and opens *What's what*, which explains every feature in one line.
 - **Add papers:** the Add PDF button, `Ctrl+O`, or drag PDFs onto the window.
 - **Highlight:** select text, then pick Important, Look up, Thought or Discuss, or press `1` to `4`. Discuss opens a Claude thread straight away.
-- **Quick menu:** click any highlight (or hover, in Settings) to chat with Claude, edit the note, change its type, add it to the glossary or delete it.
+- **Quick menu:** click any highlight (or hover, in Settings) to chat with Claude, edit the note, record a voice note, change its type, add it to the glossary or delete it.
+- **Voice notes:** the microphone button in the quick menu (or **Voice note** on a card in Notes) records a clip of up to 5 minutes. `Esc` cancels. Clips play from the highlight and the Notes list, sync to your other computers, and travel with a paper you share to a team. In a team library each clip shows who recorded it. Claude can't hear them.
 - **Filing:** under each Claude reply you can save it as a note or add it to the glossary. When a point is settled, Claude may also suggest an entry with an Add button.
 - **To-research list:** every Look up term collects here with the sentence it came from. Click Define to add it to the glossary.
 - **Glossary panels:** defined terms are underlined in every paper. Hover one to open its panel, and hover a term inside that panel to open the next. Pin a panel to keep it open; pinned panels can be dragged.
@@ -124,6 +125,7 @@ Marginalia Library/
                      discussions, saved references, map links, your research brief,
                      and a full-text search index (including the papers' own text)
   pdfs/              the PDFs themselves
+  voice/             voice notes on highlights (.webm audio)
   json-backup-<date>/  only if you upgraded from before 0.8: the old JSON files, kept as a backup
 ```
 
@@ -175,7 +177,6 @@ supabase/README.md      what's in the cloud database
 
 - **Team sync:** implement the interface in `src/renderer/js/storage.js` with Supabase (logins, database, PDF storage, live updates) and add a "Shared library" option in Settings.
 - **Paper map:** a graph of papers and how they connect, with links suggested from shared references and a reason on each link (written by you or drafted by Claude).
-- **Voice notes** attached to annotations.
 - **Reference suggestions:** read each paper's reference list and suggest relevant papers to add.
 
 Tip: run `git init` here and commit before each change, so you can always roll back.

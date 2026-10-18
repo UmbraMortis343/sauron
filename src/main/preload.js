@@ -17,6 +17,11 @@ contextBridge.exposeInMainWorld("marginalia", {
   loadPdf: (key) => invoke("pdf:load", key),
   deletePdf: (key) => invoke("pdf:delete", key),
 
+  // voice notes on highlights
+  saveVoice: (key, bytes) => invoke("voice:save", key, bytes),
+  loadVoice: (key) => invoke("voice:load", key),
+  deleteVoice: (key) => invoke("voice:delete", key),
+
   // library folder
   libraryInfo: () => invoke("lib:info"),
   search: (q, opts) => invoke("lib:search", q, opts),

@@ -579,3 +579,24 @@ body[data-library="team"] .rail{background:color-mix(in srgb,var(--thought) 4%,v
 body[data-view="map"] .guide{left:16px;right:auto;bottom:58px}
 #panelRoot{z-index:62}
 .guide{z-index:58}
+
+/* ---------- voice notes ---------- */
+.recorder{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid color-mix(in srgb,var(--danger) 45%,transparent);background:color-mix(in srgb,var(--danger) 8%,var(--surface));border-radius:8px}
+.recorder .spacer{flex:1}
+.rec-dot{width:10px;height:10px;border-radius:50%;background:var(--danger);animation:recpulse 1.2s ease-in-out infinite}
+.rec-time{font-variant-numeric:tabular-nums;font-size:13px}
+@keyframes recpulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.rec-dot{animation:none}}
+.vclips{display:grid;gap:4px}
+.vclip{display:flex;align-items:center;gap:8px;padding:3px 8px 3px 3px;background:var(--surface-2);border-radius:999px;font-size:12px;color:var(--muted)}
+.vplay{flex:none;width:26px;height:26px;border-radius:50%;border:0;display:grid;place-items:center;background:var(--accent);color:var(--accent-fg);padding:0}
+.vplay svg{width:13px;height:13px}
+.vclip.loading .vplay{opacity:.6}
+.vbar{flex:1;height:4px;border-radius:2px;background:var(--line);cursor:pointer;position:relative;min-width:40px}
+.vbar::before{content:"";position:absolute;inset:-7px 0}
+.vbar i{display:block;height:100%;width:0;background:var(--accent);border-radius:2px}
+.vtime{font-variant-numeric:tabular-nums;white-space:nowrap}
+.vwho{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}
+.vdel{border:0;background:none;color:var(--muted);padding:0 2px;font-size:15px;line-height:1}
+.vdel:hover,.vdel.confirm{color:var(--danger)}
+.vdel.confirm{font-size:12px}

@@ -107,6 +107,15 @@ function createSupabaseRemote({ url, key, storage }) {
       const { error } = await sb.storage.from("pdfs").upload(`${libraryId}/${key}.pdf`, Buffer.from(bytes), { contentType: "application/pdf", upsert: false });
       if (error && !/exists|duplicate/i.test(error.message || "") && error.statusCode !== "409") fail(error, "Couldn't upload a PDF.");
     },
+    async uploadVoice(libraryId, key, bytes) {
+      const { error } = await sb.storage.from("voice").upload(`${libraryId}/${key}.webm`, Buffer.from(bytes), { contentType: "audio/webm", upsert: false });
+      if (error && !/exists|duplicate/i.test(error.message || "") && error.statusCode !== "409") fail(error, "Couldn't upload a voice note.");
+    },
+    async downloadVoice(libraryId, key) {
+      const { data, error } = await sb.storage.from("voice").download(`${libraryId}/${key}.webm`);
+      if (error) return null;
+      return new Uint8Array(await data.arrayBuffer());
+    },
     async downloadPdf(libraryId, key) {
       const { data, error } = await sb.storage.from("pdfs").download(`${libraryId}/${key}.pdf`);
       if (error) return null;

@@ -8,7 +8,7 @@ Tables, all with row-level security:
 - `library_members`: for sharing a library with teammates later.
 - `docs`: every paper, highlight, glossary term, discussion and meta record as JSON, keyed by library, collection and id. Deletions are kept as `deleted = true` so other computers hear about them. The server stamps `updated_at` on every write.
 
-Storage: private bucket `pdfs`, one folder per library (`<library id>/<pdf key>.pdf`).
+Storage: private bucket `pdfs`, one folder per library (`<library id>/<pdf key>.pdf`), and private bucket `voice` for voice notes (`<library id>/<key>.webm`, 10 MB cap, same read/upload rules as `pdfs`).
 
 Realtime: `docs` is published, so open apps hear about changes straight away.
 

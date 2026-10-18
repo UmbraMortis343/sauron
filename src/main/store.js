@@ -58,10 +58,16 @@ class LibraryStore {
     if (!KEY_RE.test(key)) throw new Error("Invalid PDF key");
     return path.join(this.dir, "pdfs", key + ".pdf");
   }
+  // Voice notes on highlights: one small .webm file per clip.
+  voicePath(key) {
+    if (!KEY_RE.test(key)) throw new Error("Invalid voice note key");
+    return path.join(this.dir, "voice", key + ".webm");
+  }
   check(c) { if (!COLLECTIONS.includes(c)) throw new Error("Unknown collection: " + c); }
 
   async init() {
     await fsp.mkdir(path.join(this.dir, "pdfs"), { recursive: true });
+    await fsp.mkdir(path.join(this.dir, "voice"), { recursive: true });
     const fresh = !fs.existsSync(this.dbFile());
     const db = this.db = new DatabaseSync(this.dbFile());
     // A plain rollback journal (no -wal files) keeps the folder safe to copy or back up.
@@ -219,6 +225,13 @@ class LibraryStore {
     catch (e) { if (e.code === "ENOENT") return null; throw e; }
   }
   async deletePdf(key) { await fsp.unlink(this.pdfPath(key)).catch(() => {}); }
+
+  async saveVoice(key, bytes) { await fsp.writeFile(this.voicePath(key), Buffer.from(bytes)); return key; }
+  async loadVoice(key) {
+    try { return new Uint8Array(await fsp.readFile(this.voicePath(key))); }
+    catch (e) { if (e.code === "ENOENT") return null; throw e; }
+  }
+  async deleteVoice(key) { await fsp.unlink(this.voicePath(key)).catch(() => {}); }
 
   // True when the folder already holds a Marginalia library (old or new format).
   static async isLibrary(dir) {

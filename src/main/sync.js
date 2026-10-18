@@ -151,7 +151,7 @@ class Sync {
     if (this.remote) await this.remote.signOut();
     this.user = null; this.connected = false;
     // Forget which cloud library this folder belonged to; your files stay as they are.
-    Object.assign(this.state, { libraryId: null, cursor: null, seen: [], dirty: {}, lastSync: null }); this.saveState();
+    Object.assign(this.state, { libraryId: null, cursor: null, seen: [], dirty: {}, lastSync: null, voiceUp: {} }); this.saveState();
     this.setPhase("signed-out", "Signed out. Your library on this computer is unchanged.");
     return this.status();
   }
@@ -179,6 +179,16 @@ class Sync {
       if (doc && c === "papers" && doc.ref) {
         const bytes = await this.store.loadPdf(doc.ref);
         if (bytes) await this.remote.uploadPdf(lib, doc.ref, bytes);
+      }
+      if (doc && c === "annotations" && Array.isArray(doc.voice) && this.remote.uploadVoice) {
+        this.state.voiceUp ||= {};
+        for (const v of doc.voice) {
+          if (!v || !v.key || this.state.voiceUp[v.key]) continue;
+          const bytes = await this.store.loadVoice(v.key).catch(() => null);
+          if (!bytes) continue;   // recorded on another computer: it's already in the cloud
+          await this.remote.uploadVoice(lib, v.key, bytes);
+          this.state.voiceUp[v.key] = 1;
+        }
       }
       if (doc) delete doc.id;
       rows.push({ collection: c, id, data: doc, deleted: !doc });
@@ -250,6 +260,16 @@ class Sync {
     try {
       const bytes = await this.remote.downloadPdf(this.state.libraryId, key);
       if (bytes) await this.store.savePdf(key, bytes);
+      return bytes;
+    } catch { return null; }
+  }
+
+  // A voice note recorded on another computer (or by a teammate).
+  async fetchVoice(key) {
+    if (!this.user || !this.state.libraryId || !this.remote.downloadVoice) return null;
+    try {
+      const bytes = await this.remote.downloadVoice(this.state.libraryId, key);
+      if (bytes) await this.store.saveVoice(key, bytes);
       return bytes;
     } catch { return null; }
   }

@@ -7,6 +7,7 @@ import { openPaper, gotoAnn, fitWidth } from "./reader.js";
 import { deletePaper, loadSample, removeExamples, exportKind } from "./library.js";
 import { renderThread, openThread, threadIdFor, threadCount } from "./discuss.js";
 import { openRefs, doneRefs, refCard } from "./refs.js";
+import { startRecording, clipList } from "./voice.js";
 
 /* ---------- derived data ---------- */
 export function paperAnns(pid) {
@@ -173,7 +174,7 @@ export function renderInspector(scrollToEnd) {
   $("#cResearch").textContent = groups.filter((g) => !g.done).length + openRefs().length;
   $("#cGloss").textContent = S.gloss.size;
   const pane = $("#pane");
-  if (pane.querySelector("textarea[id^='note-']")) return;   // don't wipe a note being edited
+  if (pane.querySelector("textarea[id^='note-'], .recorder")) return;   // don't wipe a note being edited or a recording
   const keepScroll = pane.scrollTop;
   const focused = document.activeElement && pane.contains(document.activeElement) ? document.activeElement.id : null;
   if (S.thread && renderThread(pane)) {
@@ -209,6 +210,7 @@ function annCard(a) {
   const actions = el("div", { class: "card-actions" },
     el("button", { class: "btn ghost", onclick: () => gotoAnn(a.id) }, "Show in paper"),
     el("button", { class: "btn ghost", onclick: () => editNote(a, card) }, a.note ? "Edit note" : "Add note"),
+    S.canWrite !== false ? el("button", { class: "btn ghost", title: "Record a voice note", onclick: (e) => startRecording(a.id, e.currentTarget, () => renderInspector()) }, "Voice note") : null,
     (() => { const n = threadCount(threadIdFor({ annId: a.id })); return el("button", { class: "btn ghost", onclick: () => openThread({ annId: a.id }), title: "Discuss this with Claude or leave notes" }, n ? "Discuss · " + n : "Discuss"); })(),
     a.type === "lookup" ? (gid
       ? el("button", { class: "btn ghost", onclick: (e) => openPanel(gid, e.currentTarget, { locked: true }) }, "Definition")
@@ -218,6 +220,7 @@ function annCard(a) {
     el("div", { class: "card-top" }, el("span", { class: "kind " + a.type, text: KIND[a.type] }), el("span", { text: "p. " + a.page }), whoWrote(a) ? el("span", { class: "who", text: whoWrote(a) }) : null, el("span", { class: "by", text: ago(a.at || Date.now()) })),
     el("blockquote", { text: a.text, title: "Show in paper", onclick: () => gotoAnn(a.id) }),
     a.note ? el("div", { class: "note", text: a.note }) : null,
+    clipList(a),
     actions,
   ].filter(Boolean));
   card.addEventListener("click", (e) => {

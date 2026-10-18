@@ -5,6 +5,7 @@ import { S, R, KIND, whoWrote } from "./state.js";
 import { openGlossaryEditor, glossFor } from "./glossary.js";
 import { openThread, threadIdFor, threadCount, lastClaudeText } from "./discuss.js";
 import { focusAnnotation } from "./reader.js";
+import { startRecording, clipList, MIC, recording } from "./voice.js";
 
 const TYPES = ["important", "lookup", "thought", "discuss"];
 const TRIGGER_KEY = "marginalia:hlTrigger";
@@ -49,12 +50,13 @@ export function annAt(x, y) {
 }
 
 /* ---------- the menu ---------- */
-export function closeMenu() { if (menu) { menu.el.remove(); menu = null; } }
+export function closeMenu() { if (menu && !(recording() && menu.el.querySelector(".recorder"))) { menu.el.remove(); menu = null; } }
 export const menuOpen = () => !!menu;
 
 export function openMenu(annId, at) {
   const a = S.anns.get(annId); if (!a) return;
   if (menu && menu.annId === annId) return;
+  if (recording() && menu && menu.el.querySelector(".recorder")) return;   // finish the recording first
   closeMenu();
   const node = el("div", { class: "hmenu", role: "dialog", "aria-label": KIND[a.type] + " highlight" });
   menu = { el: node, annId, at };
@@ -95,11 +97,13 @@ function fill(mode) {
   }
 
   if (a.note) node.append(el("div", { class: "hm-note", text: a.note }));
+  const clips = clipList(a); if (clips) node.append(clips);
 
-  node.append(el("div", { class: "hm-actions" },
+  const actions = el("div", { class: "hm-actions" },
     iconBtn("chat", nThread ? "Discuss with Claude (" + nThread + ")" : "Discuss with Claude", () => { closeMenu(); openThread({ annId: a.id }); },
       nThread ? el("span", { class: "hm-count", text: nThread }) : null),
     editable ? iconBtn("note", a.note ? "Edit note" : "Add note", () => fill("note")) : null,
+    editable ? (() => { const b = el("button", { class: "hm-btn", title: "Record a voice note", "aria-label": "Record a voice note", onclick: () => startRecording(a.id, actions, () => { if (menu) { fill(); place(menu.at); } }) }); b.innerHTML = MIC; return b; })() : null,
     editable ? iconBtn("book", glossFor(a.term || a.text) ? "Open glossary entry" : "Add to glossary", () => {
       closeMenu();
       const gid = glossFor(a.term || a.text); if (gid) return openGlossaryEditor({ id: gid });
@@ -113,7 +117,8 @@ function fill(mode) {
       if (b.dataset.confirm) { closeMenu(); S.backend.del("annotations", a.id).catch(() => {}); return; }
       b.dataset.confirm = "1"; b.classList.add("confirm"); b.title = "Click again to delete";
       b.append(el("span", { class: "hm-confirm", text: "Delete?" }));
-    }) : null));
+    }) : null);
+  node.append(actions);
 
   if (editable) {
     node.append(el("div", { class: "hm-types", role: "group", "aria-label": "Change type" },
@@ -137,7 +142,7 @@ function scheduleClose() {
   sweepTimer = setTimeout(() => { if (menu && !menu.el.matches(":hover") && !menu.el.contains(document.activeElement)) closeMenu(); }, 450);
 }
 
-export function refreshMenu() { if (menu) { if (!S.anns.has(menu.annId)) closeMenu(); else if (!menu.el.querySelector("textarea")) fill(); } }
+export function refreshMenu() { if (menu) { if (!S.anns.has(menu.annId)) closeMenu(); else if (!menu.el.querySelector("textarea, .recorder")) fill(); } }
 
 export function initHighlightMenu() {
   const pages = $("#pages");

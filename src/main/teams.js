@@ -113,7 +113,17 @@ class Teams {
     await to.savePdf(paper.ref, pdf);
     const counts = { notes: 0, threads: 0, terms: 0, refs: 0 };
     const anns = from.ids("annotations").map((id) => from.get("annotations", id)).filter((a) => a.paperId === paperId);
-    for (const a of anns) { const { id, ...d } = a; to.put("annotations", id, { ...d, by: mine(d.by), byName: d.byName || me.name }); counts.notes++; }
+    for (const a of anns) {
+      const { id, ...d } = a;
+      // voice notes travel with their highlight
+      for (const v of d.voice || []) {
+        let b = await from.loadVoice(v.key).catch(() => null);
+        if (!b && this.account.fetchVoice) b = await this.account.fetchVoice(v.key);
+        if (b) await to.saveVoice(v.key, b);
+      }
+      if (d.voice) d.voice = d.voice.map((v) => ({ ...v, by: mine(v.by), byName: v.byName || me.name }));
+      to.put("annotations", id, { ...d, by: mine(d.by), byName: d.byName || me.name }); counts.notes++;
+    }
     const annIds = new Set(anns.map((a) => a.id));
     for (const id of from.ids("threads")) {
       const t = from.get("threads", id);

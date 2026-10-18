@@ -12,6 +12,7 @@ import { initHighlightMenu, closeMenu, menuOpen, refreshMenu } from "./hlmenu.js
 import { initRefEvents, closeRefMenu, refMenuOpen } from "./refs.js";
 import { initGuide, renderGuide, teamWelcome } from "./guide.js";
 import { initSearch, searchOpen, closeSearch } from "./search.js";
+import { checkRecording } from "./voice.js";
 import { initMap, renderMap, mapOpen, toggleMap } from "./map.js";
 import { initDiscussEvents, refreshClaudeStatus, openThread, closeThread, threadCount, threadIdFor } from "./discuss.js";
 
@@ -72,6 +73,7 @@ let lastAutoOpen = null, lastPaperCount = 0;
 function onData(kind) {
   if (kind === "glossary") { rebuildGlossIndex(); remarkAllPages(); refreshPanels(); }
   if (kind === "annotations" || kind === "glossary" || kind === "threads" || kind === "refs") refreshHighlights();
+  if (kind === "annotations") checkRecording();
   if (kind === "annotations" || kind === "threads") refreshMenu();
   if (S.pendingOpen && S.papers.has(S.pendingOpen)) openPaper(S.pendingOpen);
   else if (!S.cur && S.papers.size) {

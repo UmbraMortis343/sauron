@@ -86,7 +86,7 @@ export function glossaryMarkdown() {
 }
 export function notesMarkdown() {
   const p = S.papers.get(R.paperId); if (!p) return null;
-  return "# Notes: " + p.title + "\n\n" + paperAnns(R.paperId).map((a) => "- **" + KIND[a.type] + "**, p." + a.page + ": “" + a.text + "”" + (a.note ? "\n  - " + a.note.replace(/\n/g, "\n    ") : "")).join("\n") + "\n";
+  return "# Notes: " + p.title + "\n\n" + paperAnns(R.paperId).map((a) => "- **" + KIND[a.type] + "**, p." + a.page + ": “" + a.text + "”" + (a.note ? "\n  - " + a.note.replace(/\n/g, "\n    ") : "") + ((a.voice || []).length ? "\n  - 🎙 " + a.voice.length + " voice note" + (a.voice.length > 1 ? "s" : "") + " (in Marginalia)" : "")).join("\n") + "\n";
 }
 
 export async function exportKind(kind) {
@@ -110,7 +110,11 @@ async function backupJson() {
     let pdf = null; try { const b = await S.backend.loadPdf(p.ref); if (b) pdf = bytesToB64(b); } catch {}
     papers.push({ ...p, pdf });
   }
-  return JSON.stringify({ app: "marginalia", version: 1, exportedAt: new Date().toISOString(), papers, annotations: [...S.anns.values()], glossary: [...S.gloss.values()] });
+  const voice = {};
+  for (const a of S.anns.values()) for (const v of a.voice || []) {
+    try { const b = await window.marginalia.loadVoice(v.key); if (b) voice[v.key] = bytesToB64(b); } catch {}
+  }
+  return JSON.stringify({ app: "marginalia", version: 1, exportedAt: new Date().toISOString(), papers, annotations: [...S.anns.values()], glossary: [...S.gloss.values()], voice });
 }
 
 export async function restoreBackup(file) {
@@ -128,6 +132,7 @@ export async function restoreBackup(file) {
       await S.backend.put("papers", id, { title: p.title, ref, pages: p.pages, size: bytes.byteLength, hash, addedBy: p.addedBy || S.me.id, addedAt: p.addedAt || Date.now(), sample: !!p.sample });
     } catch {}
   }
+  for (const [key, b64] of Object.entries(data.voice || {})) { try { await window.marginalia.saveVoice(key, b64ToBytes(b64)); } catch {} }
   for (const a of data.annotations || []) {
     if (S.anns.has(a.id)) continue;
     const d = { ...a, paperId: idMap[a.paperId] || a.paperId }; delete d.id;

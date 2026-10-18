@@ -89,6 +89,7 @@ export function openHelp() {
     el("h2", { text: "What's what in Marginalia" }),
     el("h3", { text: "Reading" }),
     row("Highlights", "Select text, then 1 Important, 2 Look up, 3 Thought, 4 Discuss. Click a highlight for its menu: chat, note, change type, Google, delete."),
+    row("Voice notes", "Click a highlight, then the microphone, to record a quick thought (up to 5 minutes). Play it back from the highlight or the Notes list. Syncs and shares with the highlight."),
     row("To research", "Every Look up collects here with the sentence it came from. Define a term and it joins the glossary."),
     row("Glossary panels", "Defined terms are underlined in every paper. Hover to open a panel; terms inside open the next one. Pin to keep it; right-click a panel to close it."),
     row("References", "Right-click a citation like [12] to see the reference. Save it, Google it, open it, or find it in Litmaps."),
