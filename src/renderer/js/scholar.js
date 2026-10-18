@@ -38,10 +38,14 @@ const ARXIV_RE = /arXiv:\s?(\d{4}\.\d{4,5})(v\d+)?/i;
 export const findDoi = (s) => { const m = String(s || "").match(DOI_RE); return m ? m[1].toLowerCase() : null; };
 const findArxiv = (s) => { const m = String(s || "").match(ARXIV_RE); return m ? m[1] : null; };
 
+// A PDF with no proper title shows its file name ("2004.00871v2"); use the real one once matched.
+const fileNameish = (t) => { const s = String(t || "").trim(); return !s || /^\d{4}\.\d{4,5}(v\d+)?$/i.test(s) || /\.(pdf|docx?)$/i.test(s) || (!/\s/.test(s) && /[\d_]/.test(s)) || s.length < 6; };
+const betterTitle = (p, w) => (w && w.title && fileNameish(p.title) && !p.titleSetByYou ? { title: w.title, fileName: p.title } : {});
+
 // Match a library paper to OpenAlex and remember the result on the paper (it syncs).
 const identifying = new Map();
 export function identifyPaper(id, { force = false } = {}) {
-  const p = S.papers.get(id); if (!p) return Promise.resolve(null);
+  const p = S.papers.get(id); if (!p || p.sample) return Promise.resolve(null);
   if (p.oa && !force) return Promise.resolve(p.oa);
   if (p.oaMiss && !force && Date.now() - p.oaMiss < 7 * 864e5) return Promise.resolve(null);
   if (identifying.has(id)) return identifying.get(id);
@@ -50,11 +54,11 @@ export function identifyPaper(id, { force = false } = {}) {
     try { first = (await withPdf(p, async (pdf) => pageText(await (await pdf.getPage(1)).getTextContent()))) || ""; } catch {}
     // The paper's own DOI is near the top of page 1 (references come later).
     const doi = p.doi || findDoi(first.slice(0, 4000));
-    const arxiv = findArxiv(first.slice(0, 4000));
+    const arxiv = findArxiv(first.slice(0, 4000)) || ((String(p.fileName || p.title).match(/^(\d{4}\.\d{4,5})(v\d+)?$/) || [])[1]);
     const r = await api().lookup("resolvePaper", { doi, arxiv, title: p.title });
     const cur = S.papers.get(id); if (!cur) return null;
     if (!r.ok) throw new Error(r.message);
-    if (r.work) { await S.backend.put("papers", id, { ...cur, oa: { ...r.work, by: r.by, at: Date.now() }, oaMiss: null, oaCandidates: null }); return r.work; }
+    if (r.work) { await S.backend.put("papers", id, { ...cur, ...betterTitle(cur, r.work), oa: { ...r.work, by: r.by, at: Date.now() }, oaMiss: null, oaCandidates: null }); return r.work; }
     await S.backend.put("papers", id, { ...cur, oaMiss: Date.now(), oaCandidates: (r.candidates || []).map((w) => ({ id: w.id, title: w.title, year: w.year, authors: w.authors.slice(0, 2), doi: w.doi })) });
     return null;
   })().finally(() => identifying.delete(id));
@@ -69,7 +73,7 @@ export async function setPaperMatch(id, { workId, doi }) {
   if (doi) { const r = await api().lookup("resolvePaper", { doi }); if (!r.ok) return toast(r.message, true); work = r.work; if (!work) return toast("OpenAlex doesn't know that DOI.", true); }
   else { const r = await api().lookup("works", { ids: [workId] }); if (!r.ok) return toast(r.message, true); work = r.works[0]; }
   if (!work) return;
-  await S.backend.put("papers", id, { ...cur, oa: { ...work, by: "you", at: Date.now() }, oaMiss: null, oaCandidates: null });
+  await S.backend.put("papers", id, { ...cur, ...betterTitle(cur, work), oa: { ...work, by: "you", at: Date.now() }, oaMiss: null, oaCandidates: null });
   toast("Matched to “" + work.title + "”.");
 }
 

@@ -480,3 +480,8 @@ ul.plain{margin:0;padding-left:18px;font-size:13px;display:grid;gap:4px}
 .rec-claude{font:13px/1.5 var(--f-read);padding:7px 9px;border-left:3px solid var(--disc);background:color-mix(in srgb,var(--disc) 7%,var(--surface));border-radius:0 6px 6px 0}
 @media (max-width:980px){.map-body{grid-template-columns:100%;grid-template-rows:minmax(300px,1fr) auto}.map-side{border-left:0;border-top:1px solid var(--line);max-height:45vh}}
 .refcard .where .linklike{text-align:left}
+.select-all{user-select:all;cursor:text}
+.node.sample circle{fill:var(--surface);stroke:var(--faint);stroke-dasharray:2 3}
+.map-bar .menu{position:relative}
+.hidden-pop{right:0;left:auto;min-width:260px;max-width:360px}
+.gp-tip{font-size:11px;color:var(--faint);margin-right:6px}

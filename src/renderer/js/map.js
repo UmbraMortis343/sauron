@@ -42,24 +42,43 @@ export function toggleMap(on = !mapOpen()) {
   if (on) { M.fit = true; renderMap(); matchAll(); }
 }
 
-// Match every paper that isn't matched yet, one at a time.
-let matching = false;
-async function matchAll() {
-  if (matching) return; matching = true;
-  try {
-    const todo = [...S.papers.values()].filter((p) => !p.oa && !(p.oaMiss && Date.now() - p.oaMiss < 7 * 864e5));
+// Match every paper that isn't matched yet, one at a time. Anyone waiting
+// (e.g. suggestions) waits for the same run.
+let matching = null;
+function matchAll() {
+  if (matching) return matching;
+  matching = (async () => {
+    const todo = [...S.papers.values()].filter((p) => !p.sample && !p.oa && !(p.oaMiss && Date.now() - p.oaMiss < 7 * 864e5));
     let n = 0;
     for (const p of todo) {
       M.status = "Matching papers to OpenAlex (" + (++n) + "/" + todo.length + ")…"; renderMap();
       try { await identifyPaper(p.id); } catch (e) { M.status = e.message; renderMap(); break; }
     }
     if (M.status.startsWith("Matching")) M.status = "";
-  } finally { matching = false; renderMap(); }
+    fixTitles();
+  })().finally(() => { matching = null; renderMap(); });
+  return matching;
+}
+
+// A PDF without a proper title shows its file name (e.g. "2004.00871v2").
+// Once it's matched, use the real title instead.
+export const looksLikeFileName = (t) => { const s = String(t || "").trim(); return !s || /^\d{4}\.\d{4,5}(v\d+)?$/i.test(s) || /\.(pdf|docx?)$/i.test(s) || (!/\s/.test(s) && /[\d_]/.test(s)) || s.length < 6; };
+async function fixTitles() {
+  for (const p of [...S.papers.values()]) if (p.oa && p.oa.title && looksLikeFileName(p.title) && !p.titleSetByYou) await S.backend.put("papers", p.id, { ...p, title: p.oa.title, fileName: p.title }).catch(() => {});
+}
+
+// Papers you've hidden from the map (kept in your synced settings).
+const hiddenSet = () => new Set(((S.meta.get("map") || {}).hidden) || []);
+async function setHidden(ids, hide) {
+  const cur = S.meta.get("map") || {}; const set = new Set(cur.hidden || []);
+  for (const id of ids) { if (hide) set.add(id); else set.delete(id); }
+  await S.backend.put("meta", "map", { ...cur, hidden: [...set] });
 }
 
 /* ---------- graph data ---------- */
 function graph() {
-  const papers = [...S.papers.values()];
+  const hidden = hiddenSet();
+  const papers = [...S.papers.values()].filter((p) => !hidden.has(p.id));
   const byWork = new Map(papers.filter((p) => p.oa).map((p) => [p.oa.id, p]));
   const edges = new Map();
   const add = (a, b, patch) => { const k = pairKey(a, b); const e = edges.get(k) || { a: k.split("|")[0], b: k.split("|")[1], key: k, cites: null, shared: 0, user: null }; Object.assign(e, patch(e)); edges.set(k, e); };
@@ -133,6 +152,11 @@ export function renderMap() {
     el("h2", { text: "Paper map" }),
     el("span", { class: "hint map-status", text: M.status || (papers.length ? papers.length + " papers · " + edges.filter(visibleEdge).length + " links" + (unmatched ? " · " + unmatched + " not matched yet" : "") : "") }),
     el("div", { class: "spacer" }),
+    (() => { const h = [...hiddenSet()].filter((id) => S.papers.has(id)); return h.length ? el("div", { class: "menu" },
+      el("button", { class: "btn ghost", title: "Papers you've hidden from the map", onclick: (e) => { const pop = e.currentTarget.nextElementSibling; pop.hidden = !pop.hidden; } }, h.length + " hidden"),
+      el("div", { class: "menu-pop hidden-pop", hidden: true },
+        ...h.map((id) => el("button", { onclick: () => setHidden([id], false) }, (S.papers.get(id) || {}).title || "?", el("small", { text: "Show on the map again" }))),
+        h.length > 1 ? el("button", { onclick: () => setHidden(h, false) }, "Show all " + h.length) : null)) : null; })(),
     el("label", { class: "check" }, el("input", { type: "checkbox", checked: M.showShared ? true : null, onchange: (e) => { M.showShared = e.target.checked; renderMap(); } }), "Shared references"),
     el("label", { class: "check" }, el("input", { type: "checkbox", checked: M.showSugg ? true : null, onchange: (e) => { M.showSugg = e.target.checked; if (M.showSugg && !M.recs) loadSuggestions(); renderMap(); } }), "Suggestions on map"),
     el("button", { class: "btn", title: "Lay the map out again", onclick: () => { M.pos = {}; layout(papers, edges, { fresh: true }); M.fit = true; renderMap(); } }, "Re-arrange"),
@@ -176,11 +200,11 @@ export function renderMap() {
     const P = M.pos[p.id]; if (!P) continue;
     const field = p.oa && p.oa.topic && p.oa.topic.field;
     const r = 9 + Math.min(9, Math.sqrt(annCount[p.id] || 0) * 2);
-    const label = p.title.length > 38 ? p.title.slice(0, 36).trim() + "…" : p.title;
-    const node = svgEl("g", { class: "node" + (p.oa ? "" : " unmatched") + (M.sel.has(p.id) ? " sel" : "") + (M.linkFrom === p.id ? " linking" : ""), transform: `translate(${P.x},${P.y})`, tabindex: "0", role: "button", "aria-label": p.title },
+    const lines = M.sel.has(p.id) ? wrap(p.title, 34, 5) : [p.title.length > 38 ? p.title.slice(0, 36).trim() + "…" : p.title];
+    const node = svgEl("g", { class: "node" + (p.oa ? "" : " unmatched") + (p.sample ? " sample" : "") + (M.sel.has(p.id) ? " sel" : "") + (M.linkFrom === p.id ? " linking" : ""), transform: `translate(${P.x},${P.y})`, tabindex: "0", role: "button", "aria-label": p.title },
       svgEl("circle", { r, style: field ? "fill:" + colours.get(field) : null }),
-      svgEl("text", { y: r + 14, class: "label" }, label),
-      p.oa && p.oa.year ? svgEl("text", { y: r + 27, class: "year" }, String(p.oa.year)) : null,
+      ...lines.map((t, i) => svgEl("text", { y: r + 14 + i * 14, class: "label" }, t)),
+      p.oa && p.oa.year ? svgEl("text", { y: r + 13 + lines.length * 14, class: "year" }, String(p.oa.year)) : null,
       svgEl("title", {}, p.title + (field ? "\n" + field : "") + (p.oa ? "" : "\nNot matched to a known paper yet")));
     attachNode(node, p, P);
     g.append(node);
@@ -202,7 +226,7 @@ export function renderMap() {
   const side = el("aside", { class: "map-side" },
     el("div", { class: "tabs", role: "tablist" },
       el("button", { class: "tab", role: "tab", "aria-selected": String(M.tab === "details"), onclick: () => { M.tab = "details"; renderMap(); } }, "Details"),
-      el("button", { class: "tab", role: "tab", "aria-selected": String(M.tab === "suggest"), onclick: () => { M.tab = "suggest"; if (!M.recs) loadSuggestions(); renderMap(); } }, "Suggestions", M.recs ? el("span", { class: "count", text: String(allRecs().length) }) : null)),
+      el("button", { class: "tab", role: "tab", "aria-selected": String(M.tab === "suggest"), onclick: () => { M.tab = "suggest"; if (!M.recs) loadSuggestions(); renderMap(); } }, "Suggestions", M.recBusy ? el("span", { class: "count", text: "…" }) : M.recs ? el("span", { class: "count", text: String(allRecs().length) }) : null)),
     el("div", { class: "map-pane" }, M.tab === "suggest" ? suggestPane() : detailsPane(edges)));
 
   const scroll = root.querySelector(".map-pane") ? root.querySelector(".map-pane").scrollTop : 0;
@@ -226,6 +250,18 @@ function fitView() {
   const k = Math.max(0.35, Math.min(1.5, W / (x1 - x0), H / (y1 - y0)));
   M.view = { k, x: W / 2 - ((x0 + x1) / 2) * k, y: H / 2 - ((y0 + y1) / 2) * k };
   g.setAttribute("transform", `translate(${M.view.x},${M.view.y}) scale(${M.view.k})`);
+}
+
+// Break a title into lines for the map.
+function wrap(text, width, max) {
+  const out = []; let line = "";
+  for (const w of String(text).split(/\s+/)) {
+    if ((line + " " + w).trim().length > width && line) { out.push(line); line = w; } else line = (line + " " + w).trim();
+    if (out.length === max) break;
+  }
+  if (line && out.length < max) out.push(line);
+  if (out.join(" ").length < String(text).trim().length) out[out.length - 1] = out[out.length - 1].replace(/\s*\S*$/, "") + "…";
+  return out;
 }
 
 function edgeLabel(e) {
@@ -289,7 +325,8 @@ function detailsPane(edges) {
       el("ul", { class: "plain" }, ...ps.map((p) => el("li", { text: p.title }))),
       el("div", { class: "card-actions" },
         el("button", { class: "btn primary", onclick: () => exportForLitmaps(ps.filter((p) => p.oa).map((p) => p.oa), "marginalia-papers") }, "Export for Litmaps (.bib)"),
-        ps.length === 2 ? el("button", { class: "btn", onclick: () => startLink(ps[0].id, ps[1].id) }, "Link these two") : null),
+        ps.length === 2 ? el("button", { class: "btn", onclick: () => startLink(ps[0].id, ps[1].id) }, "Link these two") : null,
+        el("button", { class: "btn ghost", onclick: async () => { await setHidden(ps.map((p) => p.id), true); M.sel.clear(); toast("Hid " + ps.length + " papers from the map. Bring them back from “hidden” at the top."); } }, "Hide from map")),
       el("p", { class: "hint", text: "Shift-click papers to add or remove them. In Litmaps, choose Import and drop in the .bib file, then Explore Related Articles." }));
   }
   const p = M.sel.size === 1 && S.papers.get([...M.sel][0]);
@@ -301,7 +338,7 @@ function detailsPane(edges) {
   const mine = edges.filter((e) => e.a === p.id || e.b === p.id);
   const other = (e) => S.papers.get(e.a === p.id ? e.b : e.a);
   return el("div", { class: "map-detail" },
-    el("h3", { text: p.title }),
+    el("h3", { class: "select-all", title: "Click to select the whole title", text: p.title }),
     w ? el("div", { class: "ref-meta", text: workLine(w) }) : null,
     w && w.topic ? el("div", { class: "chips" }, el("span", { class: "chip static", text: w.topic.field || "" }), el("span", { class: "chip static", text: w.topic.name })) : null,
     matchBox(p),
@@ -310,7 +347,8 @@ function detailsPane(edges) {
       el("button", { class: "btn", onclick: () => { M.linkFrom = p.id; renderMap(); } }, "Link to…"),
       el("button", { class: "btn", onclick: () => findInLitmaps(w, p.title) }, "Find in Litmaps"),
       w ? el("button", { class: "btn", onclick: () => exportForLitmaps([w], "litmaps-" + (w.title || "paper").replace(/[^\w]+/g, "-").slice(0, 40)) }, "Export .bib") : null,
-      w ? el("button", { class: "btn ghost", onclick: () => openWork(w) }, "Paper page") : null),
+      w ? el("button", { class: "btn ghost", onclick: () => openWork(w) }, "Paper page") : null,
+      el("button", { class: "btn ghost", title: "Hide this paper from the map (it stays in your library)", onclick: async () => { await setHidden([p.id], true); M.sel.clear(); toast("Hidden from the map. Bring it back from “hidden” at the top."); } }, "Hide from map")),
     el("h4", { text: mine.length ? "Connections" : "No connections yet" }),
     ...mine.map((e) => {
       const q = other(e); if (!q) return null;
@@ -323,6 +361,7 @@ function detailsPane(edges) {
 }
 
 function matchBox(p) {
+  if (p.sample && !p.oa) return el("p", { class: "hint", text: "This is Marginalia's built-in sample, not a published paper, so there's nothing to match it to. Real papers show their authors, year, journal and field here." });
   if (p.oa) return el("p", { class: "hint" }, "Matched on OpenAlex" + ({ doi: " by its DOI", arxiv: " by its arXiv id", title: " by its title", you: " (you chose this)" }[p.oa.by] || "") + ". ",
     el("button", { class: "linklike", onclick: () => askDoi(p) }, "Not this paper?"));
   const cands = p.oaCandidates || [];
@@ -414,7 +453,7 @@ function filteredRecs() {
 }
 
 export async function loadSuggestions() {
-  if (M.recBusy) return; M.recBusy = true; M.recStatus = "Starting…"; renderMap();
+  if (M.recBusy) return; M.recBusy = true; M.recStatus = "Matching your papers first…"; renderMap();
   try {
     await matchAll();
     M.recs = await computeSuggestions((s) => { M.recStatus = s; renderMap(); });

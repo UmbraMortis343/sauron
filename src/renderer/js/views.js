@@ -91,7 +91,7 @@ function renamePaper(p, li) {
   const row = $(".confirm-row", li);
   const save = async () => {
     const t = inp.value.trim(); row.remove();
-    if (t && t !== p.title) { await S.backend.put("papers", p.id, { ...p, title: t }).catch(() => {}); if (S.cur === p.id) $("#paperTitle").textContent = t; }
+    if (t && t !== p.title) { await S.backend.put("papers", p.id, { ...p, title: t, titleSetByYou: true }).catch(() => {}); if (S.cur === p.id) $("#paperTitle").textContent = t; }
     renderLibrary();
   };
   inp.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); if (e.key === "Escape") { row.remove(); renderLibrary(); } });

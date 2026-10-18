@@ -104,9 +104,11 @@ async function resolvePaper({ doi, arxiv, title }) {
   if (arxiv) { const w = await workByDoi("10.48550/arxiv." + arxiv.replace(/v\d+$/i, "")); if (w) return { work: w, by: "arxiv" }; }
   if (title) {
     const hits = await searchWorks(title, 5);
-    const best = hits.map((w) => ({ w, s: Math.min(overlap(w.title, title), overlap(title, w.title)) })).sort((a, b) => b.s - a.s)[0];
+    const scored = hits.map((w) => ({ w, s: Math.min(overlap(w.title, title), overlap(title, w.title)) }));
+    const best = scored.sort((a, b) => b.s - a.s)[0];
     if (best && best.s >= 0.8) return { work: best.w, by: "title" };
-    return { work: null, candidates: hits.slice(0, 5) };
+    // only offer near misses, not every paper that shares a word or two
+    return { work: null, candidates: scored.filter((x) => x.s >= 0.45).slice(0, 5).map((x) => x.w) };
   }
   return { work: null, candidates: [] };
 }

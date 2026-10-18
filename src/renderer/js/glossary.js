@@ -67,6 +67,8 @@ export function openPanel(termId, anchor, opts = {}) {
   const node = el("div", { class: "gpanel", role: "dialog", "aria-label": "Glossary: " + g.term });
   const panel = { el: node, termId, anchor, parent, depth, locked: false };
   node._panel = panel;
+  // Right-click a panel to close it (and the panels opened from it). Shift+right-click closes them all.
+  node.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); if (e.shiftKey) closeAllPanels(true); else closePanel(panel); });
   fillPanel(panel);
   $("#panelRoot").append(node); node.style.zIndex = ++P.z;
   placePanel(node, anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null);
@@ -98,6 +100,7 @@ function fillPanel(panel) {
     el("span", {}, seen.size ? "Looked up in " + seen.size + " paper" + (seen.size > 1 ? "s" : "") : (g.source || "")),
     g.example ? el("span", { class: "badge ex", text: "Example" }) : null,
     el("span", { class: "spacer" }),
+    el("span", { class: "gp-tip", text: "Right-click to close" }),
     el("button", { class: "btn", onclick: () => { closeAllPanels(true); openGlossaryEditor({ id: g.id }); } }, "Edit"));
   node.append(head,
     el("div", { class: "gp-body" }, el("h3", { text: g.term }),
