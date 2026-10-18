@@ -7,6 +7,7 @@ import { renderAll, renderWelcome, setPane, setTab } from "./views.js";
 import { openThread, threadCount, threadIdFor } from "./discuss.js";
 import { identifyPaper } from "./scholar.js";
 import { noteDone } from "./guide.js";
+import { applyFind } from "./search.js";
 
 /* ---------- open / close ---------- */
 export function closeReader() {
@@ -99,7 +100,7 @@ async function renderPage(pg) {
     await pdfjsLib.renderTextLayer({ textContentSource: pg.tc, container: tl, viewport: vp, textDivs: [] }).promise;
     if (token !== R.token) return;
     if (pg.textLayer) pg.textLayer.replaceWith(tl); else pg.el.append(tl);
-    pg.textLayer = tl; markTerms(tl);
+    pg.textLayer = tl; markTerms(tl); applyFind(pg);
     pg.renderedScale = scale;
   } catch (e) { console.warn("page render", e); }
   finally { pg.busy = false; }

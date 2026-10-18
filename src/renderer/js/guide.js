@@ -42,9 +42,9 @@ export function renderGuide() {
   $("#helpBtn").classList.toggle("dot", !G.dismissed && done < STEPS.length);
   if (G.hidden || G.dismissed) { box.hidden = true; return; }
   box.hidden = false;
-  if (G.collapsed) {
+  if (G.collapsed || S.view === "map") {   // the map needs the room: just the pill there
     box.className = "guide collapsed";
-    box.replaceChildren(el("button", { class: "guide-pill", onclick: () => { G.collapsed = false; save(G); renderGuide(); } },
+    box.replaceChildren(el("button", { class: "guide-pill", onclick: async () => { if (S.view === "map") (await import("./map.js")).toggleMap(false); G.collapsed = false; save(G); renderGuide(); } },
       el("span", { class: "guide-ring", style: "--p:" + done / STEPS.length }), "Getting started · " + done + " of " + STEPS.length));
     return;
   }
@@ -94,6 +94,7 @@ export function openHelp() {
     row("References", "Right-click a citation like [12] to see the reference. Save it, Google it, open it, or find it in Litmaps."),
     row("Discuss", "Talk a passage or the whole paper through with Claude. It knows your research brief, the paper and your notes. It can suggest notes and glossary terms; you choose what to keep."),
     row("Google it", "The Google buttons search in your browser and use no Claude usage."),
+    row("Search", "Ctrl+K searches everything: titles, the text inside papers, highlights, notes, the glossary and discussions. Ctrl+F searches the open paper. A match inside a paper opens at its page with the words marked."),
     el("h3", { text: "Seeing the bigger picture" }),
     row("Paper map", "Ctrl+M. Arrows show citations, dashed lines shared references, purple your own links. Click a line to write why papers connect. Switch By links / By year."),
     row("Suggestions", "In the map: Close (citations around your papers), Related (similar content), Further afield (other fields), each with a reason."),
@@ -103,7 +104,7 @@ export function openHelp() {
     row("Team library", "Settings → Team. Shared with your team; your own library stays private. The two-people button by a paper shares it into the team."),
     row("Names", "In a team library, what others wrote shows their name."),
     el("h3", { text: "Keys" }),
-    row("Ctrl+O", "Add PDFs"), row("Ctrl+M", "Paper map"), row("Ctrl+1 / 2 / 3", "Notes, To research, Glossary"), row("Ctrl+,", "Settings"), row("Esc", "Close menus and panels"),
+    row("Ctrl+K", "Search the library"), row("Ctrl+F", "Search this paper"), row("Ctrl+O", "Add PDFs"), row("Ctrl+M", "Paper map"), row("Ctrl+1 / 2 / 3", "Notes, To research, Glossary"), row("Ctrl+,", "Settings"), row("Esc", "Close menus and panels"),
     el("div", { class: "row-end" },
       el("button", { class: "btn", type: "button", onclick: () => { m.close(); G.hidden = false; G.dismissed = false; G.collapsed = false; save(G); renderGuide(); } }, "Show the checklist"),
       el("button", { class: "btn primary", type: "button", onclick: () => m.close() }, "Done")));

@@ -49,6 +49,7 @@ export function mapOpen() { return S.view === "map"; }
 export function toggleMap(on = !mapOpen()) {
   S.view = on ? "map" : "read";
   document.body.dataset.view = S.view;
+  import("./guide.js").then((g) => g.renderGuide());
   $("#mapBtn").setAttribute("aria-pressed", String(on));
   if (on) { M.fit = true; renderMap(); matchAll(); import("./guide.js").then((g) => g.noteDone("map")); }
 }
@@ -567,6 +568,12 @@ async function whyItMatters(r, btn) {
     M.why[k] = r2.ok ? plain(r2.text) : r2.message;
   } catch { M.why[k] = "Claude couldn't answer that one."; }
   renderMap();
+}
+
+// Show one link (from search): select it and open its reason.
+export function selectLink(linkDocId) {
+  const l = S.links.get(linkDocId); if (!l) return;
+  M.edge = pairKey(l.a, l.b); M.sel.clear(); M.tab = "details"; renderMap();
 }
 
 export function initMap() {

@@ -11,6 +11,7 @@ import { initUpdates } from "./updates.js";
 import { initHighlightMenu, closeMenu, menuOpen, refreshMenu } from "./hlmenu.js";
 import { initRefEvents, closeRefMenu, refMenuOpen } from "./refs.js";
 import { initGuide, renderGuide, teamWelcome } from "./guide.js";
+import { initSearch, searchOpen, closeSearch } from "./search.js";
 import { initMap, renderMap, mapOpen, toggleMap } from "./map.js";
 import { initDiscussEvents, refreshClaudeStatus, openThread, closeThread, threadCount, threadIdFor } from "./discuss.js";
 
@@ -99,6 +100,7 @@ function wire() {
   initHighlightMenu();
   initRefEvents();
   initMap();
+  initSearch();
   initUpdates();
   $("#paperThreadBtn").addEventListener("click", () => { if (S.cur) openThread({ paperId: S.cur }); });
 
@@ -125,6 +127,7 @@ function wire() {
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      if (searchOpen()) return closeSearch();
       if (refMenuOpen()) return closeRefMenu();
       if (thoughtBoxOpen()) return closeThoughtBox();
       if (toolsVisible()) return hideTools();
