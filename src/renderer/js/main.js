@@ -5,7 +5,7 @@ import { LocalBackend } from "./storage.js";
 import { rebuildGlossIndex, remarkAllPages, refreshPanels, initPanelEvents, closeTopPanel } from "./glossary.js";
 import { openPaper, closeReader, refreshHighlights, initReaderEvents, hideTools, toolsVisible, thoughtBoxOpen, closeThoughtBox, annotate, openThoughtBox, discussSelection, zoomBy, fitWidth } from "./reader.js";
 import { renderAll, renderInspector, setTab, setPane, setSync } from "./views.js";
-import { importFiles, loadSample, restoreBackup, exportKind } from "./library.js";
+import { importFiles, loadSample, restoreBackup, exportKind, indexLibraryText } from "./library.js";
 import { openSettings } from "./settings.js";
 import { initUpdates } from "./updates.js";
 import { initHighlightMenu, closeMenu, menuOpen, refreshMenu } from "./hlmenu.js";
@@ -31,6 +31,7 @@ async function boot() {
 
   const lib = await api.libraryInfo();
   S.libraryPath = lib.path;
+  if (lib.migrated) toast("Your library now lives in one database file, library.db (" + lib.migrated.count + " records moved). The old files are kept in " + lib.migrated.backup.split(/[\\/]/).pop() + ".");
   showSync(await api.sync.status());
   api.sync.onStatus(showSync);
   api.onRemoteChanges((changes) => S.backend.applyRemote(changes));
@@ -47,6 +48,9 @@ async function boot() {
   // First run: a suggested research brief so Claude has context from day one.
   if (!S.backend.get("meta", "brief")) await S.backend.put("meta", "brief", { text: SUGGESTED_BRIEF, suggested: true, at: Date.now() });
 
+  // Index papers' text for search, in the background.
+  setTimeout(indexLibraryText, 3000);
+
   // First run: open the sample so there's something to try.
   if (S.papers.size === 0 && !S.backend.get("meta", "sampled")) {
     await S.backend.put("meta", "sampled", { at: Date.now() });
@@ -54,7 +58,7 @@ async function boot() {
   }
 }
 
-let lastAutoOpen = null;
+let lastAutoOpen = null, lastPaperCount = 0;
 function onData(kind) {
   if (kind === "glossary") { rebuildGlossIndex(); remarkAllPages(); refreshPanels(); }
   if (kind === "annotations" || kind === "glossary" || kind === "threads" || kind === "refs") refreshHighlights();
@@ -68,6 +72,7 @@ function onData(kind) {
   if (S.cur && kind === "papers" && !S.papers.has(S.cur)) closeReader();
   updatePaperThreadButton();
   renderAll();
+  if (kind === "papers" && S.papers.size !== lastPaperCount) { const grew = S.papers.size > lastPaperCount; lastPaperCount = S.papers.size; if (grew) setTimeout(indexLibraryText, 1500); }
   if (mapOpen() && (kind === "papers" || kind === "links" || kind === "annotations" || kind === "meta")) renderMap();
 }
 

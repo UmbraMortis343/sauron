@@ -170,7 +170,11 @@ function registerIpc() {
   ipcMain.handle("sync:configure", (_e, patch) => sync.configure(patch || {}));
   ipcMain.handle("pdf:delete", (_e, key) => store.deletePdf(key));
 
-  ipcMain.handle("lib:info", () => ({ path: store.dir, isDefault: store.dir === defaultLibrary() }));
+  ipcMain.handle("lib:info", () => ({ path: store.dir, isDefault: store.dir === defaultLibrary(), migrated: store.migrated }));
+  // Full-text search over everything in the library, and indexing papers' text for it.
+  ipcMain.handle("lib:search", (_e, q, opts) => store.search(q, opts || {}));
+  ipcMain.handle("lib:indexText", (_e, paperId, pages) => store.indexText(paperId, pages));
+  ipcMain.handle("lib:textIndexed", () => store.textIndexed());
   ipcMain.handle("lib:reveal", () => shell.openPath(store.dir));
   ipcMain.handle("lib:change", async () => {
     const r = await dialog.showOpenDialog(win, {
@@ -186,7 +190,7 @@ function registerIpc() {
     if (!(await LibraryStore.isLibrary(target))) await fs.promises.cp(store.dir, target, { recursive: true, force: false, errorOnExist: false });
     const next = new LibraryStore(target);
     await next.init();
-    store = next;
+    const old = store; store = next; old.close();
     sync.attach(store); sync.start();
     settings.write({ libraryPath: target });
     return { changed: true, path: target };
@@ -283,7 +287,7 @@ app.on("before-quit", (e) => {
   quitting = true;
   // Upload anything still pending (briefly), then finish writing the library.
   const pushed = sync && sync.user ? Promise.race([sync.push().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]) : Promise.resolve();
-  pushed.then(() => store.flushAll()).catch(() => {}).finally(() => app.quit());
+  pushed.then(() => store.flushAll()).catch(() => {}).finally(() => { store.close(); app.quit(); });
 });
 
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });

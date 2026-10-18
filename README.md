@@ -101,19 +101,20 @@ Claude Code runs in a separate folder (`%APPDATA%\Marginalia\claude-workspace`) 
 
 ## Where your data lives
 
-Your library is a folder of plain files, by default `Documents\Marginalia Library`:
+Your library is a folder, by default `Documents\Marginalia Library`:
 
 ```
 Marginalia Library/
-  papers.json        paper titles, page counts, file references
-  annotations.json   highlights, look-ups and thoughts
-  glossary.json      terms and definitions
-  threads.json       discussions, one per note or paper
-  meta.json          your research brief
+  library.db         everything except the PDFs: papers, highlights, glossary,
+                     discussions, saved references, map links, your research brief,
+                     and a full-text search index (including the papers' own text)
   pdfs/              the PDFs themselves
+  json-backup-<date>/  only if you upgraded from before 0.8: the old JSON files, kept as a backup
 ```
 
-You can move it from Settings, for example into OneDrive so it's backed up. App settings and the encrypted API key are kept in `%APPDATA%\Marginalia`.
+`library.db` is a standard SQLite file, so any SQLite tool can open it. Every record is in the `docs` table as JSON, and `search` is the full-text index. Marginalia writes to it directly, with no -wal side files, so the folder is safe to copy while the app is closed.
+
+Sync keeps your computers in step. Export → Full backup saves everything, PDFs included, as one file. You can move the folder from Settings. App settings and the encrypted API key are kept in `%APPDATA%\Marginalia`.
 
 ## Project layout
 
@@ -122,7 +123,7 @@ src/
   main/                 Electron main process (Node)
     main.js             window, app:// file serving, menu shortcuts, requests from the page
     preload.js          the bridge: the only things the page can ask the computer to do
-    store.js            reads and writes the library folder
+    store.js            the library database (SQLite, built into Electron) and its search index
     settings.js         window size, library location, encrypted API key
     claude.js           talks to Claude: runs Claude Code (your plan) or calls the API
     sync.js             keeps the library in step with your cloud account

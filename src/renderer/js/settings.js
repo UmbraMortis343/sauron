@@ -121,7 +121,7 @@ export async function openSettings({ focus } = {}) {
     updatesSec(),
     el("section", { class: "settings-sec" },
       el("h3", { text: "Library folder" }),
-      el("p", { class: "hint", text: "Papers, highlights, discussions and the glossary are saved here as plain files. Pick a folder inside OneDrive to have it backed up." }),
+      el("p", { class: "hint", text: "Everything is saved here: one database file (library.db) with your papers' records, highlights, glossary, discussions and search index, plus a pdfs folder. Sync keeps your computers in step; Export → Full backup saves a copy you can keep anywhere." }),
       el("div", { class: "path", text: lib.path }),
       el("div", { class: "row-end", style: "justify-content:flex-start" },
         el("button", { class: "btn", type: "button", onclick: () => api.revealLibrary() }, "Open folder"), changeBtn)),

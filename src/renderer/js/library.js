@@ -4,6 +4,7 @@ import { S, R, KIND } from "./state.js";
 import { openPaper, closeReader } from "./reader.js";
 import { paperAnns, researchGroups } from "./views.js";
 import { SAMPLE_TITLE, SAMPLE_GLOSSARY } from "./sample-data.js";
+import { allText } from "./scholar.js";
 
 export async function importFiles(files) {
   for (const f of files) {
@@ -138,4 +139,25 @@ export async function restoreBackup(file) {
     await S.backend.put("glossary", g.id, d).catch(() => {});
   }
   toast("Backup restored.");
+}
+
+/* ---------- full-text index ---------- */
+// Each paper's text goes into the library database once, so search can find
+// words inside papers. Runs quietly in the background, one paper at a time.
+let indexing = null, indexAgain = false;
+export function indexLibraryText() {
+  if (indexing) { indexAgain = true; return indexing; }
+  indexing = (async () => {
+    const api = window.marginalia;
+    const done = new Set(await api.textIndexed().catch(() => []));
+    for (const p of [...S.papers.values()]) {
+      if (done.has(p.id) || !S.papers.has(p.id)) continue;
+      try {
+        const pages = await allText(p);
+        if (pages.length) await api.indexText(p.id, pages.map((text, i) => ({ page: i + 1, text })));
+      } catch { /* PDF not on this computer yet; try again next time */ }
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  })().finally(() => { indexing = null; if (indexAgain) { indexAgain = false; setTimeout(indexLibraryText, 1000); } });
+  return indexing;
 }

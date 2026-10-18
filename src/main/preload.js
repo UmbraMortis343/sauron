@@ -19,6 +19,9 @@ contextBridge.exposeInMainWorld("marginalia", {
 
   // library folder
   libraryInfo: () => invoke("lib:info"),
+  search: (q, opts) => invoke("lib:search", q, opts),
+  indexText: (paperId, pages) => invoke("lib:indexText", paperId, pages),
+  textIndexed: () => invoke("lib:textIndexed"),
   revealLibrary: () => invoke("lib:reveal"),
   changeLibrary: () => invoke("lib:change"),
 
