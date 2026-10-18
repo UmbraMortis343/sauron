@@ -526,8 +526,9 @@ body[data-library="team"] .rail{background:color-mix(in srgb,var(--thought) 4%,v
 .share-row .row{display:flex;gap:6px;flex-wrap:wrap}
 
 /* ---------- getting started ---------- */
-.help-btn{font:600 15px/1 var(--f-ui);position:relative}
-.help-btn.dot::after{content:"";position:absolute;top:2px;right:1px;width:7px;height:7px;box-shadow:0 0 0 2px var(--surface);border-radius:50%;background:var(--accent)}
+.help-btn{position:relative}
+.help-btn svg{width:19px;height:19px}
+.help-btn.has-news::after{content:"";position:absolute;top:5px;right:4px;width:6px;height:6px;box-shadow:0 0 0 2px var(--surface);border-radius:50%;background:var(--accent)}
 .guide{position:fixed;right:16px;bottom:16px;z-index:60;width:min(340px,calc(100vw - 32px));background:var(--surface);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--panel-shadow);padding:12px 14px;display:grid;gap:10px}
 .guide.collapsed{width:auto;padding:0;border:0;background:none;box-shadow:none}
 .guide-pill{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line-strong);background:var(--surface);border-radius:999px;padding:7px 12px;font:500 12.5px/1 var(--f-ui);color:var(--fg);box-shadow:var(--panel-shadow)}

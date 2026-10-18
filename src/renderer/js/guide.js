@@ -39,7 +39,7 @@ let box = null;
 export function renderGuide() {
   if (!box) return;
   const done = STEPS.filter((s) => s.done()).length;
-  $("#helpBtn").classList.toggle("dot", !G.dismissed && done < STEPS.length);
+  $("#helpBtn").classList.toggle("has-news", !G.dismissed && done < STEPS.length);
   if (G.hidden || G.dismissed) { box.hidden = true; return; }
   box.hidden = false;
   if (G.collapsed || S.view === "map") {   // the map needs the room: just the pill there
