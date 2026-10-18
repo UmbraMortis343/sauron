@@ -37,6 +37,7 @@ This builds `dist/Marginalia Setup X.Y.Z.exe` on your own computer, the same thi
 
 ## Using it
 
+- **Getting started:** a checklist in the bottom corner ticks itself off as you try each part of the app. Each step has a **Show me** button. The **?** in the top bar brings it back, and opens *What's what*, which explains every feature in one line.
 - **Add papers:** the Add PDF button, `Ctrl+O`, or drag PDFs onto the window.
 - **Highlight:** select text, then pick Important, Look up, Thought or Discuss, or press `1` to `4`. Discuss opens a Claude thread straight away.
 - **Quick menu:** click any highlight (or hover, in Settings) to chat with Claude, edit the note, change its type, add it to the glossary or delete it.

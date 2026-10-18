@@ -10,6 +10,7 @@ import { openSettings } from "./settings.js";
 import { initUpdates } from "./updates.js";
 import { initHighlightMenu, closeMenu, menuOpen, refreshMenu } from "./hlmenu.js";
 import { initRefEvents, closeRefMenu, refMenuOpen } from "./refs.js";
+import { initGuide, renderGuide, teamWelcome } from "./guide.js";
 import { initMap, renderMap, mapOpen, toggleMap } from "./map.js";
 import { initDiscussEvents, refreshClaudeStatus, openThread, closeThread, threadCount, threadIdFor } from "./discuss.js";
 
@@ -38,7 +39,7 @@ async function boot() {
   showSync(await api.sync.status());
   api.sync.onStatus(showSync);
   api.onRemoteChanges((changes) => S.backend.applyRemote(changes));
-  refreshClaudeStatus().then(() => renderAll());
+  refreshClaudeStatus().then(() => { renderAll(); renderGuide(); });
 
   S.backend.subscribe("papers", (list) => { S.papers = new Map(list.map((d) => [d.id, d])); onData("papers"); });
   S.backend.subscribe("annotations", (list) => { S.anns = new Map(list.map((d) => [d.id, d])); onData("annotations"); });
@@ -47,6 +48,10 @@ async function boot() {
   S.backend.subscribe("refs", (list) => { S.refs = new Map(list.map((d) => [d.id, d])); onData("refs"); });
   S.backend.subscribe("links", (list) => { S.links = new Map(list.map((d) => [d.id, d])); onData("links"); });
   S.backend.subscribe("meta", (list) => { S.meta = new Map(list.map((d) => [d.id, d])); S.brief = (S.meta.get("brief") || {}).text || ""; onData("meta"); });
+
+  // The getting-started checklist, and a welcome the first time you open a team library.
+  initGuide();
+  teamWelcome();
 
   // Index papers' text for search, in the background.
   setTimeout(indexLibraryText, 3000);
@@ -76,6 +81,7 @@ function onData(kind) {
   if (S.cur && kind === "papers" && !S.papers.has(S.cur)) closeReader();
   updatePaperThreadButton();
   renderAll();
+  renderGuide();
   if (kind === "papers" && S.papers.size !== lastPaperCount) { const grew = S.papers.size > lastPaperCount; lastPaperCount = S.papers.size; if (grew) setTimeout(indexLibraryText, 1500); }
   if (mapOpen() && (kind === "papers" || kind === "links" || kind === "annotations" || kind === "meta")) renderMap();
 }
@@ -174,6 +180,7 @@ function showSync(st) {
   if (st.userId) S.me = { id: st.userId, name: st.myName || (st.email ? st.email.split("@")[0] : null) };
   if (st.teams) S.lib.teams = st.teams;
   renderSwitcher();
+  renderGuide();
   const ago = st.lastSync ? new Date(st.lastSync).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
   const views = {
     off: ["local", "Saved on this computer", "Library folder: " + (S.libraryPath || "") + "\nClick to open it."],

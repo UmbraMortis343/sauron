@@ -50,7 +50,7 @@ export function toggleMap(on = !mapOpen()) {
   S.view = on ? "map" : "read";
   document.body.dataset.view = S.view;
   $("#mapBtn").setAttribute("aria-pressed", String(on));
-  if (on) { M.fit = true; renderMap(); matchAll(); }
+  if (on) { M.fit = true; renderMap(); matchAll(); import("./guide.js").then((g) => g.noteDone("map")); }
 }
 
 // Match every paper that isn't matched yet, one at a time. Anyone waiting

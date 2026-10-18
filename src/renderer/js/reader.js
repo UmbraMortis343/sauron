@@ -6,6 +6,7 @@ import { markTerms, glossFor, closeAllPanels } from "./glossary.js";
 import { renderAll, renderWelcome, setPane, setTab } from "./views.js";
 import { openThread, threadCount, threadIdFor } from "./discuss.js";
 import { identifyPaper } from "./scholar.js";
+import { noteDone } from "./guide.js";
 
 /* ---------- open / close ---------- */
 export function closeReader() {
@@ -19,7 +20,7 @@ export function closeReader() {
 export async function openPaper(id) {
   const p = S.papers.get(id);
   if (!p) { S.pendingOpen = id; return; }
-  S.pendingOpen = null;
+  S.pendingOpen = null; noteDone("opened");
   const token = ++R.token; S.cur = id; R.paperId = id; R.pages = []; closeAllPanels(true);
   try { localStorage.setItem("marginalia:last", id); } catch {}
   $("#readerBar").hidden = false; $("#paperTitle").textContent = p.title; $("#pageNo").textContent = "";
