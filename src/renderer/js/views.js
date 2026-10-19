@@ -113,6 +113,7 @@ export function renderLibrary() {
         const row = $(".confirm-row", li); if (row) { row.remove(); return; }
         li.append(el("div", { class: "confirm-row" },
           el("button", { class: "btn", onclick: () => renamePaper(p, li) }, "Rename"),
+          !p.sample && S.canWrite !== false ? el("button", { class: "btn", title: "Read pages that are scanned images, so their text can be selected and searched", onclick: () => { $(".confirm-row", li)?.remove(); import("./ocr.js").then((m) => m.readScannedPages(p.id)); } }, "Read scanned pages") : null,
           el("button", { class: "btn danger", onclick: (e) => { e.currentTarget.replaceWith(el("span", {}, "Delete it and its notes? ", el("button", { class: "btn danger", onclick: () => deletePaper(p.id) }, "Delete"))); } }, "Delete…")));
       }, "icon more"),
       el("span", { class: "m" },

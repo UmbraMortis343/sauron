@@ -5,7 +5,8 @@ import { LocalBackend } from "./storage.js";
 import { rebuildGlossIndex, remarkAllPages, refreshPanels, initPanelEvents, closeTopPanel } from "./glossary.js";
 import { openPaper, closeReader, refreshHighlights, initReaderEvents, hideTools, toolsVisible, thoughtBoxOpen, closeThoughtBox, annotate, openThoughtBox, discussSelection, zoomBy, fitWidth } from "./reader.js";
 import { renderAll, renderInspector, setTab, setPane, setSync, renderSwitcher } from "./views.js";
-import { importFiles, loadSample, restoreBackup, exportKind, indexLibraryText } from "./library.js";
+import { importFiles, loadSample, restoreBackup, exportKind, indexLibraryText, reindexPaper } from "./library.js";
+import { renderOcrBar } from "./ocr.js";
 import { openSettings } from "./settings.js";
 import { initUpdates } from "./updates.js";
 import { initHighlightMenu, closeMenu, menuOpen, refreshMenu } from "./hlmenu.js";
@@ -70,6 +71,7 @@ async function boot() {
 }
 
 let lastAutoOpen = null, lastPaperCount = 0;
+const lastRefs = new Map();   // paperId -> PDF file it uses (changes when scanned pages are made readable)
 function onData(kind) {
   if (kind === "glossary") { rebuildGlossIndex(); remarkAllPages(); refreshPanels(); }
   if (kind === "annotations" || kind === "glossary" || kind === "threads" || kind === "refs") refreshHighlights();
@@ -85,6 +87,13 @@ function onData(kind) {
   updatePaperThreadButton();
   renderAll();
   renderGuide();
+  if (kind === "papers") {
+    for (const p of S.papers.values()) {
+      const was = lastRefs.get(p.id); lastRefs.set(p.id, p.ref);
+      if (was && was !== p.ref) reindexPaper(p.id);   // e.g. made readable on your other computer
+    }
+    renderOcrBar();
+  }
   if (kind === "papers" && S.papers.size !== lastPaperCount) { const grew = S.papers.size > lastPaperCount; lastPaperCount = S.papers.size; if (grew) setTimeout(indexLibraryText, 1500); }
   if (mapOpen() && (kind === "papers" || kind === "links" || kind === "annotations" || kind === "meta")) renderMap();
 }

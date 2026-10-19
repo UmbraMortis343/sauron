@@ -21,6 +21,8 @@ async function withPdf(paper, fn) {
 }
 
 const textCache = new Map();   // paperId -> [page texts]
+// The paper's file changed (e.g. scanned pages were made readable): read it again next time.
+export function forgetText(paperId) { textCache.delete(paperId); bibCache.delete(paperId); }
 export async function allText(paper) {
   if (textCache.has(paper.id)) return textCache.get(paper.id);
   const texts = await withPdf(paper, async (pdf) => {

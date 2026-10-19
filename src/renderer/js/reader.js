@@ -8,13 +8,14 @@ import { openThread, threadCount, threadIdFor } from "./discuss.js";
 import { identifyPaper } from "./scholar.js";
 import { noteDone } from "./guide.js";
 import { applyFind } from "./search.js";
+import { checkScanned, renderOcrBar } from "./ocr.js";
 
 /* ---------- open / close ---------- */
 export function closeReader() {
   R.token++;
   if (R.pdf && R.pdf.destroy) R.pdf.destroy();
   R.pdf = null; R.pdfFor = null; R.paperId = null; R.pages = []; S.cur = null;
-  $("#pages").replaceChildren(); $("#readerBar").hidden = true;
+  $("#pages").replaceChildren(); $("#readerBar").hidden = true; renderOcrBar();
   renderWelcome();
 }
 
@@ -25,7 +26,7 @@ export async function openPaper(id) {
   const token = ++R.token; S.cur = id; R.paperId = id; R.pages = []; closeAllPanels(true);
   try { localStorage.setItem("marginalia:last", id); } catch {}
   $("#readerBar").hidden = false; $("#paperTitle").textContent = p.title; $("#pageNo").textContent = "";
-  $("#pages").replaceChildren(el("div", { class: "loading", text: "Opening " + p.title + "…" }));
+  $("#pages").replaceChildren(el("div", { class: "loading", text: "Opening " + p.title + "…" })); renderOcrBar();
   setPane("read"); renderAll();
 
   let bytes;
@@ -64,6 +65,8 @@ export async function openPaper(id) {
   $("#scroller").scrollTop = 0;
   // Quietly match the paper to OpenAlex (for the map and references). Remembered, so it happens once.
   if (!p.oa) setTimeout(() => { if (R.paperId === id) identifyPaper(id).catch(() => {}); }, 1500);
+  // Pages that are only scanned images: offer to make them readable (or just do it, for a scanned paper).
+  setTimeout(() => { if (R.paperId === id && R.pdf === pdf) checkScanned(id, pdf).catch((e) => console.warn("scan check", e)); }, 400);
 }
 
 /* ---------- zoom + rendering ---------- */

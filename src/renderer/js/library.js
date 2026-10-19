@@ -150,6 +150,14 @@ export async function restoreBackup(file) {
 // Each paper's text goes into the library database once, so search can find
 // words inside papers. Runs quietly in the background, one paper at a time.
 let indexing = null, indexAgain = false;
+// A paper's file changed: forget its old text and index the new.
+export async function reindexPaper(id) {
+  const { forgetText } = await import("./scholar.js");
+  forgetText(id);
+  const p = S.papers.get(id); if (!p) return;
+  try { const pages = await allText(p); if (pages.length) await window.marginalia.indexText(id, pages.map((text, i) => ({ page: i + 1, text }))); } catch {}
+}
+
 export function indexLibraryText() {
   if (indexing) { indexAgain = true; return indexing; }
   indexing = (async () => {

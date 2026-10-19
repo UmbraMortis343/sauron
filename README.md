@@ -51,6 +51,7 @@ This builds `dist/Marginalia Setup X.Y.Z.exe` on your own computer, the same thi
 - **Google it (free):** a Google button in every discussion, the highlight menu and the To research list opens a normal Google search in your browser. It uses no Claude usage, so it suits quick lookups. In a discussion, `Alt+Enter` googles what you typed, or the passage if the box is empty.
 - **Draft with Claude:** in the glossary editor, Claude writes a first draft of a definition from the passages where you found the term.
 - **References:** right-click a citation like `[11]` (or "Smith et al., 2020") while reading. Marginalia finds that entry in the paper's reference list, looks it up, and offers **Interesting, save for later**, Google, Litmaps and Open. Saved references get a ★ by the citation and collect under *References to follow up* in the To research tab.
+- **Scanned papers:** pages that are only images (old journal scans, theses, phone photos) are read with OCR on your computer when you open the paper. A copy of the PDF with an invisible text layer replaces it in your library, so highlighting, search, citations, Claude and the map all work, and the readable copy syncs. A paper with just a few scanned pages offers **Make readable** instead; the paper's ⋯ menu has **Read scanned pages** too. English only; about 5 to 10 seconds a page.
 
 ## Paper map
 
