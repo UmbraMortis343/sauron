@@ -107,7 +107,7 @@ export function openHelp() {
     row("Team library", "Settings → Team. Shared with your team; your own library stays private. The two-people button by a paper shares it into the team."),
     row("Names", "In a team library, what others wrote shows their name."),
     el("h3", { text: "Keys" }),
-    row("Ctrl+K", "Search the library"), row("Ctrl+F", "Search this paper"), row("Ctrl+O", "Add PDFs"), row("Ctrl+M", "Paper map"), row("Ctrl+1 / 2 / 3", "Notes, To research, Glossary"), row("Ctrl+,", "Settings"), row("Esc", "Close menus and panels"),
+    row("Ctrl+K", "Search the library"), row("Ctrl+F", "Search this paper"), row("Ctrl+O", "Add PDFs"), row("Ctrl+M", "Paper map"), row("Ctrl+1 / 2 / 3", "Notes, To research, Glossary"), row("Ctrl+,", "Settings"), row("Ctrl+Z", "Bring back what you last deleted (in a text box: undo typing)"), row("Esc", "Close menus and panels"),
     el("div", { class: "row-end" },
       el("button", { class: "btn", type: "button", onclick: () => { m.close(); G.hidden = false; G.dismissed = false; G.collapsed = false; save(G); renderGuide(); } }, "Show the checklist"),
       el("button", { class: "btn primary", type: "button", onclick: () => m.close() }, "Done")));

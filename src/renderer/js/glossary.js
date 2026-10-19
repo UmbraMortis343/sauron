@@ -213,7 +213,7 @@ export function openGlossaryEditor({ id, term, fromKey, def } = {}) {
   if (g) {
     del = el("button", { class: "btn danger ghost", type: "button", onclick: () => {
       del.replaceWith(el("span", { class: "row-end" }, el("span", { class: "hint", text: "Delete this term?" }),
-        el("button", { class: "btn danger", type: "button", onclick: async () => { m.close(); await S.backend.del("glossary", g.id).catch(() => {}); toast("Deleted “" + g.term + "”."); } }, "Delete")));
+        el("button", { class: "btn danger", type: "button", onclick: async () => { m.close(); const { remove } = await import("./undo.js"); await remove("Deleted “" + g.term + "” from the glossary", [["glossary", g.id]]); } }, "Delete")));
     } }, "Delete");
   }
   const form = el("form", { class: "dialog", role: "dialog", "aria-label": g ? "Edit glossary term" : "New glossary term" },

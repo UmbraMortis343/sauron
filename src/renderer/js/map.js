@@ -460,7 +460,7 @@ function edgePane(e) {
     el("div", { class: "field" }, el("label", { for: ta.id, text: "Reason" }), ta,
       el("div", { class: "row-end", style: "justify-content:space-between;align-items:center" }, status, el("span", { class: "row-end" }, S.claude.ready ? draft : null, el("button", { class: "btn primary", onclick: () => save() }, "Save")))),
     doc && doc.reasonBy === "claude" ? el("p", { class: "hint", text: "Drafted by Claude. Edit it so it says what you think." }) : null,
-    doc && doc.kind === "user" ? el("button", { class: "btn ghost danger", onclick: async () => { await S.backend.del("links", doc.id); M.edge = null; toast("Link removed."); } }, "Remove this link") : null);
+    doc && doc.kind === "user" ? el("button", { class: "btn ghost danger", onclick: async () => { M.edge = null; const { remove } = await import("./undo.js"); await remove("Removed the link", [["links", doc.id]]); } }, "Remove this link") : null);
 }
 
 function startLink(a, b) {

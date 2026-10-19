@@ -216,7 +216,7 @@ function annCard(a) {
     a.type === "lookup" ? (gid
       ? el("button", { class: "btn ghost", onclick: (e) => openPanel(gid, e.currentTarget, { locked: true }) }, "Definition")
       : el("button", { class: "btn ghost", onclick: () => openGlossaryEditor({ term: a.term || a.text }) }, "Define")) : null,
-    el("button", { class: "btn ghost danger", onclick: (e) => { e.currentTarget.replaceWith(el("button", { class: "btn danger", onclick: () => S.backend.del("annotations", a.id).catch(() => {}) }, "Delete")); } }, "Delete"));
+    el("button", { class: "btn ghost danger", onclick: (e) => { e.currentTarget.replaceWith(el("button", { class: "btn danger", onclick: () => import("./undo.js").then((u) => u.removeHighlights([a])) }, "Delete")); } }, "Delete"));
   card.append(...[
     el("div", { class: "card-top" }, el("span", { class: "kind " + a.type, text: KIND[a.type] }), el("span", { text: "p. " + a.page }), whoWrote(a) ? el("span", { class: "who", text: whoWrote(a) }) : null, el("span", { class: "by", text: ago(a.at || Date.now()) })),
     el("blockquote", { text: a.text, title: "Show in paper", onclick: () => gotoAnn(a.id) }),
@@ -288,7 +288,7 @@ function researchCard(g) {
         ? el("button", { class: "btn ghost", onclick: (e) => openPanel(g.gid, e.currentTarget, { locked: true }) }, "Read definition")
         : el("button", { class: "btn primary", style: "margin-left:6px", onclick: () => openGlossaryEditor({ term: g.term, fromKey: g.key }) }, "Define"),
       el("button", { class: "btn ghost", title: "Search Google in your browser. Uses no Claude usage.", onclick: () => searchGoogle(g.term) }, "Google it"),
-      el("button", { class: "btn ghost danger", onclick: (e) => { e.currentTarget.replaceWith(el("button", { class: "btn danger", onclick: async () => { for (const a of g.items) await S.backend.del("annotations", a.id).catch(() => {}); } }, "Remove " + g.items.length + " highlight" + (g.items.length > 1 ? "s" : ""))); } }, "Remove")));
+      el("button", { class: "btn ghost danger", onclick: (e) => { e.currentTarget.replaceWith(el("button", { class: "btn danger", onclick: () => import("./undo.js").then((u) => u.removeHighlights(g.items)) }, "Remove " + g.items.length + " highlight" + (g.items.length > 1 ? "s" : ""))); } }, "Remove")));
 }
 
 function renderGlossary(pane) {

@@ -52,6 +52,7 @@ This builds `dist/Marginalia Setup X.Y.Z.exe` on your own computer, the same thi
 - **Draft with Claude:** in the glossary editor, Claude writes a first draft of a definition from the passages where you found the term.
 - **References:** right-click a citation like `[11]` (or "Smith et al., 2020") while reading. Marginalia finds that entry in the paper's reference list, looks it up, and offers **Interesting, save for later**, Google, Litmaps and Open. Saved references get a ★ by the citation and collect under *References to follow up* in the To research tab.
 - **Scanned papers:** pages that are only images (old journal scans, theses, phone photos) are read with OCR on your computer when you open the paper. A copy of the PDF with an invisible text layer replaces it in your library, so highlighting, search, citations, Claude and the map all work, and the readable copy syncs. A paper with just a few scanned pages offers **Make readable** instead; the paper's ⋯ menu has **Read scanned pages** too. English only; about 5 to 10 seconds a page.
+- **Undo:** deleting a highlight, a paper, a glossary term, a voice note, a saved reference or a map link shows **Undo** in the message at the bottom, and `Ctrl+Z` (outside a text box) brings back the last thing you deleted, up to 20 back in a session. A deleted paper comes back with its highlights, discussions and saved references. Inside a text box `Ctrl+Z` undoes typing as usual.
 
 ## Paper map
 

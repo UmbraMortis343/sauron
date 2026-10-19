@@ -147,7 +147,9 @@ function wire() {
       if (S.thread && !(e.target.closest && e.target.closest("input,textarea,.dialog"))) closeThread();
       return;
     }
-    if (e.target.closest && e.target.closest("input,textarea")) return;
+    if (e.target.closest && e.target.closest("input,textarea,[contenteditable]")) return;
+    // Ctrl+Z outside a text box: bring back what you last deleted.
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") { e.preventDefault(); import("./undo.js").then((u) => u.undo()); return; }
     if (toolsVisible() && ["1", "2", "3", "4"].includes(e.key)) {
       e.preventDefault();
       if (e.key === "1") annotate("important"); else if (e.key === "2") annotate("lookup"); else if (e.key === "3") openThoughtBox(); else discussSelection();
@@ -172,6 +174,12 @@ function wire() {
       "export-notes": () => exportKind("notes"),
       "export-backup": () => exportKind("backup"),
       "settings": openSettings,
+      // Ctrl+Z: in a text box it undoes typing; anywhere else it brings back what you last deleted.
+      "undo": () => {
+        const a = document.activeElement;
+        if (a && (a.matches("input,textarea") || a.isContentEditable)) document.execCommand("undo");
+        else import("./undo.js").then((u) => u.undo());
+      },
       "map": () => toggleMap(),
       "zoom-in": () => zoomBy(1.15),
       "zoom-out": () => zoomBy(1 / 1.15),

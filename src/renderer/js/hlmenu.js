@@ -114,7 +114,7 @@ function fill(mode) {
     iconBtn("list", "Show in notes", () => { closeMenu(); focusAnnotation(a.id, false); }),
     editable ? iconBtn("trash", "Delete highlight", (e) => {
       const b = e.currentTarget;
-      if (b.dataset.confirm) { closeMenu(); S.backend.del("annotations", a.id).catch(() => {}); return; }
+      if (b.dataset.confirm) { closeMenu(); import("./undo.js").then((u) => u.removeHighlights([a])); return; }
       b.dataset.confirm = "1"; b.classList.add("confirm"); b.title = "Click again to delete";
       b.append(el("span", { class: "hm-confirm", text: "Delete?" }));
     }) : null);

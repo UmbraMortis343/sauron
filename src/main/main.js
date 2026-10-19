@@ -146,7 +146,7 @@ function buildMenu() {
         { role: "quit" },
       ],
     },
-    { label: "Edit", submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
+    { label: "Edit", submenu: [{ label: "Undo", accelerator: "CmdOrCtrl+Z", click: () => send("undo") }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
     {
       label: "View",
       submenu: [
@@ -342,6 +342,8 @@ app.whenReady().then(async () => {
     cb(true);
   });
   createWindow();
+  // Tidy up files left behind by deletes that could no longer be undone.
+  setTimeout(() => { const st = store; if (st && st.db) st.sweep().catch(() => {}); }, 60 * 1000);
   win.webContents.once("did-finish-load", () => sync.start());
 
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

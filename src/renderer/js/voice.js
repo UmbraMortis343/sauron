@@ -143,8 +143,9 @@ export async function transcribeClip(annId, key, blob) {
 export async function deleteClip(annId, key) {
   const a = S.anns.get(annId); if (!a) return;
   if (player.key === key) { audio.pause(); player.key = null; paint(key); }
-  await S.backend.put("annotations", a.id, { ...a, voice: (a.voice || []).filter((v) => v.key !== key) });
-  api().deleteVoice(key).catch(() => {});
+  const { change } = await import("./undo.js");
+  await change("Deleted the voice note", [{ c: "annotations", id: a.id, doc: { ...a, voice: (a.voice || []).filter((v) => v.key !== key) } }],
+    { files: [() => api().deleteVoice(key).catch(() => {})] });
 }
 
 /* ---------- playback (one clip at a time) ---------- */

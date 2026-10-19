@@ -223,6 +223,6 @@ export function refCard(r) {
       el("button", { class: "btn ghost", onclick: () => searchGoogle(w ? w.title : (r.raw || "").slice(0, 200)) }, "Google"),
       el("button", { class: "btn ghost", onclick: (e) => noteBox(e.currentTarget.closest(".refcard")) }, r.note ? "Edit note" : "Note"),
       el("button", { class: "btn ghost", onclick: () => S.backend.put("refs", r.id, { ...r, status: r.status === "done" ? "open" : "done" }).catch(() => {}) }, r.status === "done" ? "Reopen" : "Done"),
-      el("button", { class: "btn ghost danger", onclick: (e) => e.currentTarget.replaceWith(el("button", { class: "btn danger", onclick: () => S.backend.del("refs", r.id).catch(() => {}) }, "Remove")) }, "Remove")));
+      el("button", { class: "btn ghost danger", onclick: (e) => e.currentTarget.replaceWith(el("button", { class: "btn danger", onclick: () => import("./undo.js").then((u) => u.remove("Removed the saved reference", [["refs", r.id]])) }, "Remove")) }, "Remove")));
   return card;
 }

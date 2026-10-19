@@ -233,6 +233,27 @@ class LibraryStore {
   }
   async deleteVoice(key) { await fsp.unlink(this.voicePath(key)).catch(() => {}); }
 
+  // Files nothing points to any more (a deleted paper's PDF, a removed voice
+  // note), left behind if the app closed before they could be cleaned up.
+  // Only files older than `minAgeMs` go, so nothing that's still undoable is touched;
+  // a PDF the cloud still has is downloaded again if a paper ever needs it.
+  async sweep(minAgeMs = 2 * 864e5) {
+    if (!Object.keys(this.data.papers || {}).length) return 0;   // never sweep a library that looks empty
+    const used = new Set();
+    for (const p of Object.values(this.data.papers || {})) { if (p.ref) used.add("pdfs/" + p.ref + ".pdf"); }
+    for (const a of Object.values(this.data.annotations || {})) for (const v of a.voice || []) if (v && v.key) used.add("voice/" + v.key + ".webm");
+    let removed = 0;
+    for (const dir of ["pdfs", "voice"]) {
+      let names = []; try { names = await fsp.readdir(path.join(this.dir, dir)); } catch { continue; }
+      for (const n of names) {
+        if (used.has(dir + "/" + n) || !/\.(pdf|webm)$/.test(n)) continue;
+        const f = path.join(this.dir, dir, n);
+        try { const st = await fsp.stat(f); if (Date.now() - st.mtimeMs < minAgeMs) continue; await fsp.unlink(f); removed++; } catch {}
+      }
+    }
+    return removed;
+  }
+
   // True when the folder already holds a Marginalia library (old or new format).
   static async isLibrary(dir) {
     for (const f of ["library.db", "papers.json"]) { try { await fsp.access(path.join(dir, f)); return true; } catch {} }

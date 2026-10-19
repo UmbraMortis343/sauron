@@ -619,3 +619,9 @@ textarea.transcribing{background-image:linear-gradient(90deg,transparent,color-m
 @media (prefers-reduced-motion:reduce){.ocr-spin{animation:none}}
 .ocr-prog{width:120px;height:5px;border-radius:3px;background:color-mix(in srgb,var(--accent) 18%,transparent);overflow:hidden}
 .ocr-prog i{display:block;height:100%;background:var(--accent);transition:width .3s}
+
+/* ---------- undo ---------- */
+.undo-toast{pointer-events:auto;display:flex;align-items:center;gap:12px}
+.undo-btn{border:0;background:none;color:inherit;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;padding:2px 4px;border-radius:4px;cursor:pointer}
+.undo-btn:hover{background:color-mix(in srgb,var(--bg) 18%,transparent)}
+.undo-key{opacity:.6;font-size:12px}

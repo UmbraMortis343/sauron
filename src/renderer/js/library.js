@@ -54,11 +54,22 @@ export async function removeExamples() {
 
 export async function deletePaper(id) {
   const p = S.papers.get(id); if (!p) return;
-  for (const a of [...S.anns.values()]) if (a.paperId === id) await S.backend.del("annotations", a.id).catch(() => {});
-  await S.backend.del("papers", id).catch(() => {});
-  S.backend.deletePdf(p.ref).catch(() => {});
   if (S.cur === id) closeReader();
-  toast("Removed “" + p.title + "” and its notes.");
+  const anns = [...S.anns.values()].filter((a) => a.paperId === id);
+  const keys = [
+    ...anns.map((a) => ["annotations", a.id]),
+    ...anns.map((a) => ["threads", "t-" + a.id]),
+    ["threads", "tp-" + id],
+    ...[...S.threads.values()].filter((t) => t.paperId === id).map((t) => ["threads", t.id]),
+    ...[...S.refs.values()].filter((r) => r.paperId === id).map((r) => ["refs", r.id]),
+    ...[...S.links.values()].filter((l) => l.a === id || l.b === id).map((l) => ["links", l.id]),
+    ["papers", id],
+  ];
+  const voice = anns.flatMap((a) => (a.voice || []).map((v) => v.key));
+  const { remove } = await import("./undo.js");
+  await remove("Deleted “" + p.title + "”" + (anns.length ? " and its " + anns.length + " highlight" + (anns.length > 1 ? "s" : "") : ""), keys, {
+    files: [() => S.backend.deletePdf(p.ref).catch(() => {}), ...voice.map((k) => () => window.marginalia.deleteVoice(k).catch(() => {}))],
+  });
 }
 
 /* ---------- exports ---------- */
