@@ -5,7 +5,7 @@ import { S, R, KIND, whoWrote } from "./state.js";
 import { openGlossaryEditor, glossFor } from "./glossary.js";
 import { openThread, threadIdFor, threadCount, lastClaudeText } from "./discuss.js";
 import { focusAnnotation } from "./reader.js";
-import { startRecording, clipList, MIC, recording } from "./voice.js";
+import { startRecording, clipList, MIC, recording, micButton } from "./voice.js";
 
 const TYPES = ["important", "lookup", "thought", "discuss"];
 const TRIGGER_KEY = "marginalia:hlTrigger";
@@ -91,7 +91,7 @@ function fill(mode) {
     ta.value = a.note || "";
     const save = async () => { const v = ta.value.trim(); await S.backend.put("annotations", a.id, { ...a, note: v }).catch(() => toast("Couldn't save the note.", true)); fill(); };
     ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) save(); if (e.key === "Escape") { e.stopPropagation(); fill(); } });
-    node.append(ta, el("div", { class: "row-end" }, el("button", { class: "btn ghost", onclick: () => fill() }, "Cancel"), el("button", { class: "btn primary", onclick: save }, "Save note")));
+    node.append(ta, el("div", { class: "row-end" }, micButton(ta, { cls: "btn ghost" }), el("span", { class: "spacer" }), el("button", { class: "btn ghost", onclick: () => fill() }, "Cancel"), el("button", { class: "btn primary", onclick: save }, "Save note")));
     ta.focus();
     return;
   }

@@ -7,7 +7,7 @@ import { openPaper, gotoAnn, fitWidth } from "./reader.js";
 import { deletePaper, loadSample, removeExamples, exportKind } from "./library.js";
 import { renderThread, openThread, threadIdFor, threadCount } from "./discuss.js";
 import { openRefs, doneRefs, refCard } from "./refs.js";
-import { startRecording, clipList } from "./voice.js";
+import { startRecording, clipList, micButton } from "./voice.js";
 
 /* ---------- derived data ---------- */
 export function paperAnns(pid) {
@@ -233,6 +233,7 @@ function annCard(a) {
 function editNote(a, card) {
   const ta = el("textarea", { id: "note-" + a.id, rows: 3, maxlength: "4000" }); ta.value = a.note || "";
   const box = el("div", { class: "field" }, ta, el("div", { class: "row-end" },
+    micButton(ta, { cls: "btn ghost" }), el("span", { class: "spacer" }),
     el("button", { class: "btn ghost", onclick: () => { box.remove(); renderInspector(); } }, "Cancel"),
     el("button", { class: "btn primary", onclick: save }, "Save note")));
   async function save() {

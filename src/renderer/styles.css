@@ -600,3 +600,12 @@ body[data-view="map"] .guide{left:16px;right:auto;bottom:58px}
 .vdel{border:0;background:none;color:var(--muted);padding:0 2px;font-size:15px;line-height:1}
 .vdel:hover,.vdel.confirm{color:var(--danger)}
 .vdel.confirm{font-size:12px}
+.mic-btn{display:inline-flex;align-items:center;justify-content:center;padding-inline:8px}
+.mic-btn svg{width:17px;height:17px}
+textarea.transcribing{background-image:linear-gradient(90deg,transparent,color-mix(in srgb,var(--accent) 10%,transparent),transparent);background-size:200% 100%;animation:shimmer 1.4s linear infinite}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:-100% 0}}
+@media (prefers-reduced-motion:reduce){textarea.transcribing{animation:none}}
+.vstate{white-space:nowrap;font-style:italic}
+.vtext{border:0;background:none;color:var(--accent);padding:0 2px;font-size:12px;white-space:nowrap;text-decoration:underline;text-underline-offset:2px}
+.speech-toast{pointer-events:none}
+.composer .recorder{flex:1;min-width:240px}

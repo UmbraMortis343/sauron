@@ -21,6 +21,13 @@ contextBridge.exposeInMainWorld("marginalia", {
   saveVoice: (key, bytes) => invoke("voice:save", key, bytes),
   loadVoice: (key) => invoke("voice:load", key),
   deleteVoice: (key) => invoke("voice:delete", key),
+  // speech-to-text model (downloaded once; transcription runs on this computer)
+  speech: {
+    status: () => invoke("speech:status"),
+    download: () => invoke("speech:download"),
+    remove: () => invoke("speech:remove"),
+    onProgress: (fn) => { const h = (_e, pct) => fn(pct); ipcRenderer.on("speech:progress", h); return () => ipcRenderer.removeListener("speech:progress", h); },
+  },
 
   // library folder
   libraryInfo: () => invoke("lib:info"),

@@ -12,6 +12,7 @@ const updates = require("./updates");
 const scholar = require("./scholar");
 const { Sync } = require("./sync");
 const { Teams } = require("./teams");
+const speech = require("./speech");
 
 const ROOT = path.join(__dirname, "..", "..");
 const RENDERER = path.join(ROOT, "src", "renderer");
@@ -190,6 +191,9 @@ function registerIpc() {
   });
   ipcMain.handle("voice:load", async (_e, key) => (await cur().loadVoice(key)) || (curSync() ? await curSync().fetchVoice(key) : null));
   ipcMain.handle("voice:delete", (_e, key) => cur().deleteVoice(key));
+  ipcMain.handle("speech:status", () => speech.status());
+  ipcMain.handle("speech:download", async () => { try { return { ok: true, value: await speech.download((pct) => toPage("speech:progress", pct)) }; } catch (e) { return { ok: false, message: e.message }; } });
+  ipcMain.handle("speech:remove", () => speech.remove());
 
   ipcMain.handle("lib:info", () => ({ path: cur().dir, isDefault: cur().dir === defaultLibrary(), migrated: cur().migrated, active: activeKey(), personal: activeKey() === "personal" }));
   // Full-text search over everything in the library, and indexing papers' text for it.
@@ -289,10 +293,18 @@ function registerIpc() {
 
 /* ---------- lifecycle ---------- */
 app.whenReady().then(async () => {
-  protocol.handle("app", (req) => {
-    const file = resolveAsset(new URL(req.url).pathname);
+  protocol.handle("app", async (req) => {
+    const p = new URL(req.url).pathname;
+    const file = p.startsWith("/models/") ? speech.resolve(p) : resolveAsset(p);
     if (!file) return new Response("Not found", { status: 404 });
-    return net.fetch(pathToFileURL(file).toString());
+    const res = await net.fetch(pathToFileURL(file).toString());
+    // Cross-origin isolation lets the speech engine use several CPU cores.
+    const headers = new Headers(res.headers);
+    headers.set("Cross-Origin-Opener-Policy", "same-origin");
+    headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+    if (file.endsWith(".mjs")) headers.set("Content-Type", "text/javascript");
+    if (file.endsWith(".wasm")) headers.set("Content-Type", "application/wasm");
+    return new Response(res.body, { status: res.status, headers });
   });
 
   store = new LibraryStore(libraryDir());

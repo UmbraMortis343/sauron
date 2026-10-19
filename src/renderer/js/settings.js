@@ -5,6 +5,7 @@ import { refreshClaudeStatus } from "./discuss.js";
 import { renderAll } from "./views.js";
 import { menuTrigger, setMenuTrigger } from "./hlmenu.js";
 import { checkUpdates, installUpdate } from "./updates.js";
+import { autoTranscribe, setAutoTranscribe, ensureModel, speechStatus, removeModel } from "./speech.js";
 
 const INSTALL_CMD = "irm https://claude.ai/install.ps1 | iex";
 
@@ -118,6 +119,7 @@ export async function openSettings({ focus } = {}) {
     teamSec(),
     claudeSec,
     readingSec(),
+    voiceSec(),
     lookupsSec(),
     updatesSec(),
     el("section", { class: "settings-sec" },
@@ -139,6 +141,25 @@ export async function openSettings({ focus } = {}) {
 }
 
 // Paper lookups: OpenAlex and Semantic Scholar, for the paper map, references and suggestions.
+function voiceSec() {
+  const sec = el("section", { class: "settings-sec", id: "voiceSec" });
+  const draw = async () => {
+    const st = await speechStatus().catch(() => ({ ready: false, mb: 80 }));
+    const msg = el("span", { class: "hint", text: st.ready ? "Speech model downloaded (" + st.mb + " MB)." : "Speech model not downloaded yet (" + st.mb + " MB). It downloads the first time you use the mic." });
+    sec.replaceChildren(
+      el("h3", { text: "Voice" }),
+      el("p", { class: "hint", text: "The mic in Discuss and in note editors writes down what you say. Voice notes on highlights keep the recording and can write it into the note. Speech is turned into text on this computer (Whisper), so no audio is sent anywhere and it works offline. English only for now." }),
+      el("label", { class: "check" }, el("input", { type: "checkbox", checked: autoTranscribe() ? true : null, onchange: (e) => { setAutoTranscribe(e.target.checked); toast(e.target.checked ? "Voice notes will be written into notes." : "Voice notes will be kept as recordings only."); } }), "Write voice notes into the note"),
+      el("div", { class: "row-end", style: "justify-content:flex-start;align-items:center" },
+        st.ready
+          ? el("button", { class: "btn", type: "button", onclick: async () => { await removeModel(); toast("Speech model removed. It downloads again when you next use the mic."); draw(); } }, "Remove model")
+          : el("button", { class: "btn", type: "button", onclick: async (e) => { e.currentTarget.disabled = true; try { await ensureModel(); toast("Speech model ready."); } catch (err) { toast(err.message, true); } draw(); } }, "Download now"),
+        msg));
+  };
+  draw();
+  return sec;
+}
+
 function lookupsSec() {
   const sec = el("section", { class: "settings-sec", id: "lookupsSec" });
   window.marginalia.scholar.config().then((cfg) => {

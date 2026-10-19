@@ -42,7 +42,8 @@ This builds `dist/Marginalia Setup X.Y.Z.exe` on your own computer, the same thi
 - **Add papers:** the Add PDF button, `Ctrl+O`, or drag PDFs onto the window.
 - **Highlight:** select text, then pick Important, Look up, Thought or Discuss, or press `1` to `4`. Discuss opens a Claude thread straight away.
 - **Quick menu:** click any highlight (or hover, in Settings) to chat with Claude, edit the note, record a voice note, change its type, add it to the glossary or delete it.
-- **Voice notes:** the microphone button in the quick menu (or **Voice note** on a card in Notes) records a clip of up to 5 minutes. `Esc` cancels. Clips play from the highlight and the Notes list, sync to your other computers, and travel with a paper you share to a team. In a team library each clip shows who recorded it. Claude can't hear them.
+- **Voice notes:** the microphone button in the quick menu (or **Voice note** on a card in Notes) records a clip of up to 5 minutes. `Esc` cancels. The clip is kept and what you said is written into the highlight's note (turn that off in Settings → Voice; older clips have a **Write it down** link). Clips play from the highlight and the Notes list, sync to your other computers, and travel with a paper you share to a team.
+- **Dictate:** the mic button in the Discuss box and in note editors writes down what you say, so you can talk to Claude instead of typing. Speech is turned into text on your computer with Whisper (base.en, English). The first use downloads the model once (about 80 MB, into the app's data folder); after that it works offline and no audio leaves your computer.
 - **Filing:** under each Claude reply you can save it as a note or add it to the glossary. When a point is settled, Claude may also suggest an entry with an Add button.
 - **To-research list:** every Look up term collects here with the sentence it came from. Click Define to add it to the glossary.
 - **Glossary panels:** defined terms are underlined in every paper. Hover one to open its panel, and hover a term inside that panel to open the next. Pin a panel to keep it open; pinned panels can be dragged.
@@ -131,7 +132,7 @@ Marginalia Library/
 
 `library.db` is a standard SQLite file, so any SQLite tool can open it. Every record is in the `docs` table as JSON, and `search` is the full-text index. Marginalia writes to it directly, with no -wal side files, so the folder is safe to copy while the app is closed.
 
-Sync keeps your computers in step. Export → Full backup saves everything, PDFs included, as one file. You can move the folder from Settings. App settings and the encrypted API key are kept in `%APPDATA%\Marginalia`.
+Sync keeps your computers in step. Export → Full backup saves everything, PDFs included, as one file. You can move the folder from Settings. App settings, the encrypted API key and the speech model (`models\`) are kept in `%APPDATA%\Marginalia`.
 
 ## Project layout
 

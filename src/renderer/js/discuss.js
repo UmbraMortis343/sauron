@@ -7,6 +7,7 @@ import { $, el, uid, ago, toast, renderMarkdown, copyText, norm, searchGoogle } 
 import { S, R, KIND, byMe, whoWrote } from "./state.js";
 import { markTerms, glossFor, openGlossaryEditor } from "./glossary.js";
 import { renderInspector, paperAnns } from "./views.js";
+import { micButton } from "./voice.js";
 
 const api = () => window.marginalia;
 
@@ -407,6 +408,7 @@ function composer(t) {
     el("div", { class: "row-end", style: "justify-content:space-between;align-items:center" },
       el("span", { class: "hint", text: S.claude.ready ? "Ctrl+Enter asks Claude · Alt+Enter searches Google" : "Alt+Enter searches Google" }),
       el("span", { class: "row-end" },
+        micButton(ta, { cls: "btn", onEnd: () => renderInspector() }),
         el("button", { class: "btn", onclick: google, title: "Search Google in your browser for what you typed, or this passage if the box is empty. Uses no Claude usage." }, "Google"),
         el("button", { class: "btn", onclick: () => go(false), title: "Save as a note without asking Claude" }, "Add note"),
         S.claude.ready ? el("button", { class: "btn primary", disabled: busy, onclick: () => go(true) }, busy ? "Claude is replying…" : "Ask Claude") : null)));
