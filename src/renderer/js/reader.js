@@ -41,13 +41,15 @@ export async function openPaper(id) {
   if (R.pdf && R.pdf.destroy) R.pdf.destroy();
   R.pdf = pdf; R.pdfFor = id;   // which paper this file is (R.paperId changes before the file has loaded)
 
+  // Every page starts at page 1's size, so a long PDF shows at once; the real sizes
+  // (if any differ) are filled in just after, and each page is loaded when it's needed.
+  const first = await pdf.getPage(1); if (token !== R.token) return;
+  const vp1 = first.getViewport({ scale: 1 });
   const pages = [];
   for (let i = 1; i <= pdf.numPages; i++) {
-    const page = await pdf.getPage(i); if (token !== R.token) return;
-    const vp = page.getViewport({ scale: 1 });
     const node = el("div", { class: "page", dataset: { page: i } }, el("span", { class: "num", text: i }));
     const hl = el("div", { class: "hlLayer" }); node.append(hl);
-    pages.push({ num: i, page, w: vp.width, h: vp.height, el: node, hlLayer: hl, canvas: null, textLayer: null, renderedScale: 0, busy: false, text: "" });
+    pages.push({ num: i, page: i === 1 ? first : null, w: vp1.width, h: vp1.height, el: node, hlLayer: hl, canvas: null, textLayer: null, renderedScale: 0, busy: false, text: "" });
   }
   R.pages = pages;
   $("#pages").replaceChildren(...pages.map((pg) => pg.el));
@@ -63,6 +65,7 @@ export async function openPaper(id) {
   pages.forEach((pg) => R.observer.observe(pg.el));
   refreshHighlights(); updatePageNo();
   $("#scroller").scrollTop = 0;
+  sizePages(pdf, pages, token);
   // Quietly match the paper to OpenAlex (for the map and references). Remembered, so it happens once.
   if (!p.oa) setTimeout(() => { if (R.paperId === id) identifyPaper(id).catch(() => {}); }, 1500);
   // Pages that are only scanned images: offer to make them readable (or just do it, for a scanned paper).
@@ -86,10 +89,52 @@ function layout() {
   }
 }
 
+// Load a page's details from the PDF (once).
+export async function pageObj(pg) {
+  if (!pg.page) {
+    pg.page = await R.pdf.getPage(pg.num);
+    const vp = pg.page.getViewport({ scale: 1 });
+    if (Math.abs(vp.width - pg.w) > 0.5 || Math.abs(vp.height - pg.h) > 0.5) { pg.w = vp.width; pg.h = vp.height; pg.el.style.width = (pg.w * R.scale) + "px"; pg.el.style.height = (pg.h * R.scale) + "px"; }
+  }
+  return pg.page;
+}
+
+// Pages of a different size than page 1 (a landscape table, a fold-out figure): fix them in the background.
+async function sizePages(pdf, pages, token) {
+  for (let i = 1; i < pages.length; i++) {
+    if (token !== R.token) return;
+    if (!pages[i].page) { try { await pageObj(pages[i]); } catch { return; } }
+    if (i % 25 === 0) await new Promise((r) => setTimeout(r, 0));   // stay responsive
+  }
+}
+
+// Only pages near where you're reading keep their drawing; the rest are let go,
+// so a 300-page PDF doesn't hold hundreds of page images in memory.
+const KEEP = 12;
+function evictFarPages() {
+  const drawn = R.pages.filter((p) => p.canvas && !p.busy);
+  if (drawn.length <= KEEP) return;
+  const cur = currentPage();
+  drawn.sort((a, b) => Math.abs(b.num - cur) - Math.abs(a.num - cur));
+  for (const pg of drawn.slice(0, drawn.length - KEEP)) {
+    if (pg.visible || Math.abs(pg.num - cur) < 4) continue;
+    if (pg.textLayer && pg.textLayer.contains(getSelection().anchorNode)) continue;
+    pg.canvas.width = pg.canvas.height = 0; pg.canvas.remove(); pg.canvas = null;
+    if (pg.textLayer) { pg.textLayer.remove(); pg.textLayer = null; }
+    pg.renderedScale = 0;
+  }
+}
+function currentPage() {
+  const sc = $("#scroller"); const mid = sc.getBoundingClientRect().top + sc.clientHeight / 3;
+  let cur = 1; for (const pg of R.pages) if (pg.el.getBoundingClientRect().top <= mid) cur = pg.num; else break;
+  return cur;
+}
+
 async function renderPage(pg) {
   if (pg.busy || pg.renderedScale === R.scale || !R.pdf) return;
   pg.busy = true; const scale = R.scale; const token = R.token;
   try {
+    await pageObj(pg); if (token !== R.token) return;
     const vp = pg.page.getViewport({ scale });
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const canvas = el("canvas"); canvas.width = Math.floor(vp.width * dpr); canvas.height = Math.floor(vp.height * dpr);
@@ -103,18 +148,20 @@ async function renderPage(pg) {
     await pdfjsLib.renderTextLayer({ textContentSource: pg.tc, container: tl, viewport: vp, textDivs: [] }).promise;
     if (token !== R.token) return;
     if (pg.textLayer) pg.textLayer.replaceWith(tl); else pg.el.append(tl);
+    // pdf.js's trick for selecting in columns: while you drag, a block behind the text
+    // catches the pointer in the gaps, so the selection doesn't jump to the other column.
+    tl.append(el("div", { class: "endOfContent" }));
     pg.textLayer = tl; markTerms(tl); applyFind(pg);
     pg.renderedScale = scale;
   } catch (e) { console.warn("page render", e); }
   finally { pg.busy = false; }
+  evictFarPages();
   if (pg.visible && pg.renderedScale !== R.scale) renderPage(pg);
 }
 
 export function updatePageNo() {
   if (!R.pages.length) return;
-  const sc = $("#scroller"); const mid = sc.getBoundingClientRect().top + sc.clientHeight / 3;
-  let cur = 1; for (const pg of R.pages) if (pg.el.getBoundingClientRect().top <= mid) cur = pg.num;
-  $("#pageNo").textContent = "p. " + cur + " / " + R.pages.length;
+  $("#pageNo").textContent = "p. " + currentPage() + " / " + R.pages.length;
 }
 
 /* ---------- highlights ---------- */
@@ -186,7 +233,7 @@ function readSelection() {
   const text = sel.toString().replace(/\s+/g, " ").trim(); if (!text) return null;
   const raw = [];
   for (const r of range.getClientRects()) {
-    if (r.width < 1 || r.height < 1) continue;
+    if (r.width < 2 || r.height < 1) continue;   // line-break markers and empty pieces
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     const pg = R.pages.find((p) => { const b = p.el.getBoundingClientRect(); return cx >= b.left && cx <= b.right && cy >= b.top && cy <= b.bottom; });
     if (!pg) continue;
@@ -205,6 +252,10 @@ function readSelection() {
       Object.assign(l, { x, y, w: r - x, h: bt - y });
     } else rects.push({ ...q });
   }
+  // Even heights: a superscript, a formula or a bigger font on one line shouldn't make that line's
+  // highlight taller than the rest. Lines far from the usual height are trimmed to it, keeping the bottom.
+  const hs = rects.map((r) => r.h).sort((a, b) => a - b), med = hs[Math.floor(hs.length / 2)];
+  if (rects.length > 1) for (const r of rects) if (r.h > med * 1.25 || r.h < med * 0.75) { const bottom = r.y + r.h; r.h = med; r.y = bottom - med; }
   rects.forEach((r) => { for (const k of ["x", "y", "w", "h"]) r[k] = Math.round(r[k] * 10000) / 10000; });
   const pg = R.pages[rects[0].p - 1];
   let context = "";
@@ -287,6 +338,15 @@ export function closeThoughtBox() { if (thoughtOpen) { thoughtOpen.remove(); tho
 
 export function initReaderEvents() {
   document.body.append(tools);
+  // While a selection is being dragged, the text layer under the pointer fills its gaps (see .endOfContent).
+  const pagesEl = $("#pages");
+  pagesEl.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const tl = e.target.closest && e.target.closest(".textLayer"); if (!tl) return;
+    const end = tl.querySelector(".endOfContent"); if (end) end.classList.add("active");
+  });
+  const release = () => { for (const n of pagesEl.querySelectorAll(".endOfContent.active")) n.classList.remove("active"); };
+  document.addEventListener("pointerup", release); window.addEventListener("blur", release);
   let selTimer;
   document.addEventListener("selectionchange", () => {
     clearTimeout(selTimer);

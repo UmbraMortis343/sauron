@@ -147,7 +147,9 @@ function cliAsk({ reqId, bin, system, prompt, sessionId, model, web, ephemeral }
       if (d.type === "stream_event" && d.event) {
         const ev = d.event;
         if (ev.type === "message_start") text = "";
-        if (ev.type === "content_block_delta" && ev.delta && ev.delta.type === "text_delta") { text += ev.delta.text; emit({ reqId, type: "text", text }); }
+        if (ev.type === "content_block_delta" && ev.delta && ev.delta.type === "text_delta") { text += ev.delta.text; const shown = stripFiller(text, true); if (shown) emit({ reqId, type: "text", text: shown }); }
+        // Claude is about to search or read: drop the "Let me search…" it just wrote; the status line says it instead.
+        if (ev.type === "content_block_start" && ev.content_block && ev.content_block.type === "tool_use") { text = ""; emit({ reqId, type: "text", text: "" }); }
       } else if (d.type === "assistant" && d.message && Array.isArray(d.message.content)) {
         for (const b of d.message.content) {
           if (b.type === "tool_use" && b.name === "WebSearch") emit({ reqId, type: "status", text: "Searching the web" + (b.input && b.input.query ? ": " + b.input.query : "") + "…" });
@@ -169,7 +171,7 @@ function cliAsk({ reqId, bin, system, prompt, sessionId, model, web, ephemeral }
       if (buf.trim()) onLine(buf.trim());
       if (child.killed && !result) return resolve({ ok: false, code: "cancelled", message: "Stopped." });
       if (result && !result.is_error && result.subtype === "success") {
-        return resolve({ ok: true, text: String(result.result || text).trim(), sessionId: session, engine: "claude-code" });
+        return resolve({ ok: true, text: stripFiller(String(result.result || text).trim()) || String(result.result || text).trim(), sessionId: session, engine: "claude-code" });
       }
       const detail = (result && typeof result.result === "string" && result.result) || stderr.trim() || ("Claude Code exited with code " + code);
       const authProblem = /log ?in|sign ?in|auth|credential|401/i.test(detail);
@@ -184,6 +186,23 @@ function cliAsk({ reqId, bin, system, prompt, sessionId, model, web, ephemeral }
     child.stdin.on("error", () => {});
     child.stdin.end(prompt);
   });
+}
+
+/* ---------- tidying replies ---------- */
+// Claude narrates its tool use ("Let me search for…", "Now I'll check…"). That's
+// noise in a reading app, so short paragraphs that only announce a search or a
+// lookup are dropped. While streaming (partial), a trailing unfinished one is hidden too.
+const FILLER = /^(?:(?:ok(?:ay)?|great|good|perfect|alright|now|next|first|then|also)[,!.]?\s+)*(?:let me|let's|i'll|i will|i'm going to|i am going to|i need to|i should|i'll now|i can)\s+(?:\w+\s+){0,3}?(?:search|look(?:\s+up|\s+for|\s+into|\s+at)?|check|find|fetch|read|verify|confirm|get|pull up|browse|try|dig|see if)\b[^\n]{0,180}$/i;
+function stripFiller(text, partial = false) {
+  const paras = String(text || "").split(/\n{2,}/);
+  const keep = paras.filter((p, i) => {
+    const t = p.trim(); if (!t) return false;
+    const last = i === paras.length - 1;
+    if (t.length <= 220 && !/\n/.test(t) && FILLER.test(t) && /[.:…]$/.test(t)) return false;
+    if (partial && last && FILLER.test(t)) return false;   // still being written
+    return true;
+  });
+  return keep.join("\n\n").trim();
 }
 
 /* ---------- asking through the API ---------- */
@@ -230,4 +249,5 @@ function cancel(reqId) {
   if (child) { try { child.kill(); } catch {} }
 }
 
-module.exports = { ask, cancel, cliStatus, API_MODEL };
+module.exports = {
+  stripFiller, ask, cancel, cliStatus, API_MODEL };

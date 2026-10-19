@@ -49,4 +49,4 @@ export const R = { pdf: null, paperId: null, pages: [], scale: 1, fit: true, tok
 export const P = { list: [], openTimer: null, sweepTimer: null, z: 0 };
 
 // Glossary matching index
-export const GL = { re: null, map: new Map() };
+export const GL = { re: null, reExact: null, map: new Map() };

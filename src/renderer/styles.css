@@ -79,9 +79,9 @@ button{cursor:pointer}
 .menu-pop button:hover{background:var(--surface-2)}
 .menu-pop small{color:var(--muted);font-size:12px}
 
-.main{display:grid;grid-template-columns:248px minmax(0,1fr) 352px;min-height:0}
+.main{display:grid;grid-template-columns:248px minmax(0,1fr) var(--insp-w,352px);min-height:0}
 .rail{border-right:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;min-height:0;min-width:0}
-.inspector{border-left:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;min-height:0;min-width:0}
+.inspector{position:relative;border-left:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;min-height:0;min-width:0}
 .tabbar{display:none}
 
 /* ---------- library rail ---------- */
@@ -244,7 +244,7 @@ textarea:focus,input:focus{border-color:var(--accent);outline:none;box-shadow:0 
 /* ---------- responsive ---------- */
 .rail-toggle{display:none!important}
 @media (max-width:1180px){
-  .main{grid-template-columns:minmax(0,1fr) 340px}
+  .main{grid-template-columns:minmax(0,1fr) var(--insp-w,340px)}
   .rail{position:fixed;left:0;top:0;bottom:0;width:min(300px,86vw);z-index:45;box-shadow:var(--panel-shadow);padding-top:env(safe-area-inset-top,0px);transform:translateX(-102%);transition:transform .18s ease}
   body[data-rail="open"] .rail{transform:none}
   .rail-toggle{display:inline-grid!important}
@@ -625,3 +625,19 @@ textarea.transcribing{background-image:linear-gradient(90deg,transparent,color-m
 .undo-btn{border:0;background:none;color:inherit;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;padding:2px 4px;border-radius:4px;cursor:pointer}
 .undo-btn:hover{background:color-mix(in srgb,var(--bg) 18%,transparent)}
 .undo-key{opacity:.6;font-size:12px}
+
+/* ---------- resizable side panel ---------- */
+.splitter{position:absolute;left:-5px;top:0;bottom:0;width:9px;cursor:col-resize;z-index:6;touch-action:none}
+.splitter::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:1px;background:transparent;transition:background .15s}
+.splitter:hover::after,.splitter:focus-visible::after,body.resizing .splitter::after{background:var(--accent);width:2px;left:3.5px}
+body.resizing{cursor:col-resize;user-select:none}
+body.resizing #pages{pointer-events:none}
+@media (max-width:760px){.splitter{display:none}}
+
+/* ---------- PDF pages in dark mode ---------- */
+body[data-pages="dim"] .page{background:#d9d7d0}
+body[data-pages="dim"] .page canvas{filter:brightness(.8) contrast(1.06) sepia(.08)}
+body[data-pages="dark"] .page{background:#1b1d1f}
+body[data-pages="dark"] .page canvas{filter:invert(.9) hue-rotate(180deg) contrast(.92)}
+body[data-pages="dark"] .hlLayer{mix-blend-mode:screen;opacity:.6}
+.brand span{white-space:nowrap}

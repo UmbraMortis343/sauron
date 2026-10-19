@@ -7,6 +7,7 @@ import { openPaper, closeReader, refreshHighlights, initReaderEvents, hideTools,
 import { renderAll, renderInspector, setTab, setPane, setSync, renderSwitcher } from "./views.js";
 import { importFiles, loadSample, restoreBackup, exportKind, indexLibraryText, reindexPaper } from "./library.js";
 import { renderOcrBar } from "./ocr.js";
+import { initLayout } from "./layout.js";
 import { openSettings } from "./settings.js";
 import { initUpdates } from "./updates.js";
 import { initHighlightMenu, closeMenu, menuOpen, refreshMenu } from "./hlmenu.js";
@@ -107,6 +108,7 @@ function updatePaperThreadButton() {
 function wire() {
   initPanelEvents();
   initReaderEvents();
+  initLayout();
   initDiscussEvents();
   initHighlightMenu();
   initRefEvents();

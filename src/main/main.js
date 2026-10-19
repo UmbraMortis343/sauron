@@ -17,7 +17,7 @@ const speech = require("./speech");
 const ROOT = path.join(__dirname, "..", "..");
 const RENDERER = path.join(ROOT, "src", "renderer");
 const DEV = process.argv.includes("--dev");
-const BAR_HEIGHT = 48;
+const BAR_HEIGHT = 47;   // the top bar is 48px with a 1px line under it; the window buttons sit above the line
 
 protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },

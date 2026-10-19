@@ -47,6 +47,9 @@ export async function scannedPages(pdf) {
   return out;
 }
 
+const CHECKED = "marginalia:scanChecked";   // paperId -> PDF file already found to have text throughout
+const checked = () => { try { return JSON.parse(localStorage.getItem(CHECKED) || "{}"); } catch { return {}; } };
+
 /* ---------- the banner over the paper ---------- */
 const jobs = new Map();   // paperId -> { page, of, stop, done }
 
@@ -82,9 +85,10 @@ export function renderOcrBar() {
 export async function checkScanned(id, pdf) {
   const p = S.papers.get(id);
   if (!p || p.sample || p.ocr || p.ocrSkip || jobs.has(id) || S.canWrite === false) { renderOcrBar(); return; }
+  const seen = checked(); if (seen[id] === p.ref) { renderOcrBar(); return; }   // this file was checked before
   const pages = await scannedPages(pdf);
   if (R.paperId !== id) return;
-  if (!pages.length) { renderOcrBar(); return; }
+  if (!pages.length) { seen[id] = p.ref; try { localStorage.setItem(CHECKED, JSON.stringify(seen)); } catch {} renderOcrBar(); return; }
   if (pages.length / pdf.numPages >= AUTO_SHARE) makeReadable(id, pages);
   else { await S.backend.put("papers", id, { ...S.papers.get(id), ocrOffer: { pages, at: Date.now() } }); renderOcrBar(); }
 }

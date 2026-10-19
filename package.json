@@ -1,7 +1,7 @@
 {
   "name": "marginalia",
   "productName": "Marginalia",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Read research papers, highlight what matters, collect terms to look up, and build a glossary that opens in nested hover panels.",
   "author": "Karthik Sivasubramanian",
   "license": "UNLICENSED",

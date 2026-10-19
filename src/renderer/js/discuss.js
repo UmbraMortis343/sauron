@@ -63,7 +63,7 @@ async function paperPages(paperId) {
   let pages = [];
   if (R.paperId === paperId && R.pages.length) {
     for (const pg of R.pages) {
-      if (!pg.tc) pg.tc = await pg.page.getTextContent();
+      if (!pg.tc) pg.tc = await (await (await import("./reader.js")).pageObj(pg)).getTextContent();
       pages.push({ page: pg.num, text: pg.tc.items.map((i) => i.str + (i.hasEOL ? "\n" : "")).join("") });
     }
   } else {

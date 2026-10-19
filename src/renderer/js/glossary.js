@@ -6,18 +6,34 @@ import { openSettings } from "./settings.js";
 
 /* ---------- index ---------- */
 export function rebuildGlossIndex() {
-  const map = new Map(); const alts = [];
+  const map = new Map(); const loose = [], exact = [];
   for (const g of S.gloss.values()) {
     for (const t of [g.term, ...(g.aliases || [])]) {
       const k = norm(t); if (k.length < 2 || map.has(k)) continue;
-      map.set(k, g.id); alts.push(t.trim());
+      map.set(k, g.id);
+      if (g.underline === "off") continue;
+      (matchCase(t, g) ? exact : loose).push(t.trim());
     }
   }
-  alts.sort((a, b) => b.length - a.length);   // longest first, so "epipolar line" beats "line"
   GL.map = map;
-  GL.re = alts.length
-    ? new RegExp("(?<![\\p{L}\\p{N}])(" + alts.map((a) => escRe(a).replace(/\s+/g, "\\s+")).join("|") + ")(?:e?s)?(?![\\p{L}\\p{N}])", "giu")
-    : null;
+  const build = (alts, flags, plural) => {
+    if (!alts.length) return null;
+    alts.sort((a, b) => b.length - a.length);   // longest first, so "epipolar line" beats "line"
+    return new RegExp("(?<![\\p{L}\\p{N}])(" + alts.map((a) => escRe(a).replace(/\s+/g, "\\s+")).join("|") + ")" + plural + "(?![\\p{L}\\p{N}])", flags);
+  };
+  GL.re = build(loose, "giu", "(?:e?s)?");
+  GL.reExact = build(exact, "gu", "s?");   // abbreviations: "DLT" and "DLTs", but not "dlt"
+}
+
+// Abbreviations and very short terms only count with the same capitals, so "US"
+// (ultrasound) doesn't underline "us", and "PCA" doesn't catch "pca" in a URL.
+// You can also set this per term in the editor.
+export function matchCase(t, g) {
+  if (g && g.underline === "case") return true;
+  if (g && g.underline === "loose") return false;
+  const s = String(t).trim();
+  const caps = (s.match(/\p{Lu}/gu) || []).length;
+  return s.length <= 3 || (caps >= 2 && s.length <= 10);
 }
 
 // Which glossary term (if any) does this text name? Handles simple plurals.
@@ -30,19 +46,24 @@ export function glossFor(text) {
 
 /* ---------- underlining ---------- */
 export function markTerms(root, skipId) {
-  if (!GL.re) return;
+  if (!GL.re && !GL.reExact) return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: (n) => (n.parentElement.closest("mark.gl") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
   const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
   for (const node of nodes) {
-    const text = node.nodeValue; GL.re.lastIndex = 0; let m, last = 0, frag = null;
-    while ((m = GL.re.exec(text))) {
-      const id = GL.map.get(norm(m[1])); if (!id || id === skipId) continue;
+    const text = node.nodeValue; let last = 0, frag = null;
+    // matches from both lists, earliest first; on overlap the longer wins
+    const hits = [];
+    for (const re of [GL.re, GL.reExact]) { if (!re) continue; re.lastIndex = 0; let m; while ((m = re.exec(text))) hits.push({ i: m.index, s: m[0], k: m[1] }); }
+    hits.sort((a, b) => a.i - b.i || b.s.length - a.s.length);
+    for (const h of hits) {
+      if (h.i < last) continue;
+      const id = GL.map.get(norm(h.k)); if (!id || id === skipId) continue;
       frag ||= document.createDocumentFragment();
-      if (m.index > last) frag.append(text.slice(last, m.index));
-      frag.append(el("mark", { class: "gl", dataset: { term: id } }, m[0]));
-      last = m.index + m[0].length;
+      if (h.i > last) frag.append(text.slice(last, h.i));
+      frag.append(el("mark", { class: "gl", dataset: { term: id } }, h.s));
+      last = h.i + h.s.length;
     }
     if (frag) { if (last < text.length) frag.append(text.slice(last)); node.replaceWith(frag); }
   }
@@ -172,6 +193,12 @@ export function openGlossaryEditor({ id, term, fromKey, def } = {}) {
   const tAka = el("input", { type: "text", id: "gAka", value: g ? (g.aliases || []).join(", ") : "", placeholder: "Abbreviations, plurals or other spellings", maxlength: "300" });
   const tDef = el("textarea", { id: "gDef", rows: 6, maxlength: "6000", placeholder: "Explain it in your own words. Other glossary terms you mention are linked automatically, so you can hover from one to the next." });
   tDef.value = def != null && def !== "" ? def : (g ? (g.def || "") : "");
+  const tUnder = el("select", { id: "gUnder" },
+    el("option", { value: "auto", text: "Automatically (abbreviations only with matching capitals)" }),
+    el("option", { value: "case", text: "Only when the capitals match" }),
+    el("option", { value: "loose", text: "Any capitals" }),
+    el("option", { value: "off", text: "Don't underline it in papers" }));
+  tUnder.value = (g && g.underline) || "auto";
   const tSrc = el("input", { type: "text", id: "gSrc", value: g ? (g.source || "") : "", placeholder: "Where you learned it (optional)", maxlength: "300" });
   const status = el("span", { class: "hint" });
   let drafting = false;
@@ -224,6 +251,7 @@ export function openGlossaryEditor({ id, term, fromKey, def } = {}) {
     el("div", { class: "field" }, el("label", { for: "gDef", text: "Definition" }), tDef,
       el("div", { class: "row-end", style: "justify-content:space-between;align-items:center" }, status, draftBtn)),
     el("div", { class: "field" }, el("label", { for: "gSrc", text: "Source" }), tSrc),
+    el("div", { class: "field" }, el("label", { for: "gUnder", text: "Underline in papers" }), tUnder),
     el("div", { class: "row-end", style: "justify-content:space-between" }, del || el("span"),
       el("span", { class: "row-end" },
         el("button", { class: "btn ghost", type: "button", onclick: () => m.close() }, "Cancel"),
@@ -241,6 +269,7 @@ export function openGlossaryEditor({ id, term, fromKey, def } = {}) {
       term: t,
       aliases: tAka.value.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 12),
       def: tDef.value.trim(), source: tSrc.value.trim(),
+      ...(tUnder.value !== "auto" ? { underline: tUnder.value } : {}),
       by: (target && target.by) || S.me.id, byName: (target && target.byName) || S.me.name || undefined, at: (target && target.at) || Date.now(),
       editedAt: Date.now(),
     };

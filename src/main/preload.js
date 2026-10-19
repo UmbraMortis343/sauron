@@ -1,6 +1,6 @@
 // The only bridge between the page and the computer. Everything the page can
 // ask the main process to do is listed here.
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webFrame } = require("electron");
 
 const invoke = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
 
@@ -70,6 +70,8 @@ contextBridge.exposeInMainWorld("marginalia", {
   },
 
   appInfo: () => invoke("app:info"),
+  // how big everything looks (Settings → Appearance)
+  ui: { setZoom: (f) => webFrame.setZoomFactor(Math.max(0.75, Math.min(1.6, +f || 1))) },
 
   // opens a Google search in your default browser (no Claude involved)
   webSearch: (query) => invoke("web:search", query),

@@ -5,6 +5,7 @@ import { refreshClaudeStatus } from "./discuss.js";
 import { renderAll } from "./views.js";
 import { menuTrigger, setMenuTrigger } from "./hlmenu.js";
 import { checkUpdates, installUpdate } from "./updates.js";
+import { UI_SIZES, uiSize, setUiSize, pageStyle, setPageStyle } from "./layout.js";
 import { autoTranscribe, setAutoTranscribe, ensureModel, speechStatus, removeModel } from "./speech.js";
 
 const INSTALL_CMD = "irm https://claude.ai/install.ps1 | iex";
@@ -119,6 +120,7 @@ export async function openSettings({ focus } = {}) {
     teamSec(),
     claudeSec,
     readingSec(),
+    appearanceSec(),
     voiceSec(),
     lookupsSec(),
     updatesSec(),
@@ -238,7 +240,7 @@ function teamSec() {
     const invite = async () => {
       try {
         const inv = await call(api.team.invite(t.id));
-        const text = "Join my Marginalia team, “" + t.name + "”:\n1. Install Marginalia (Windows): " + DOWNLOAD_URL + "\n2. Open it, go to Settings → Sync and create an account, confirm your email, then sign in.\n3. In Settings → Team, enter this invite code: " + inv.code + "\nThe code works for 14 days. Marginalia keeps itself up to date after that.";
+        const text = "Join my Marginalia team, “" + t.name + "”:\n1. Install Marginalia (Windows): " + DOWNLOAD_URL + "\n2. Open it, go to Settings → Sync and create an account, confirm your email, then sign in.\n3. In Settings → Team, enter this invite code: " + inv.code + "\nThe code works for 14 days. Marginalia keeps itself up to date after that.\n\n(Windows may say \"Windows protected your PC\" because the installer isn't signed by a paid certificate. Click More info, then Run anyway. It only asks once.)";
         extra.replaceChildren(el("div", { class: "invite-box" },
           el("span", { class: "hint", text: "Invite code (works for 14 days, up to 20 people):" }),
           el("span", { class: "invite-code", text: inv.code }),
@@ -274,6 +276,26 @@ function readingSec() {
     el("div", { class: "radios" },
       opt("click", "Open when I click a highlight", "Calmer while reading."),
       opt("hover", "Open when I hover over a highlight", "Faster, but can pop up when you don't mean it.")));
+}
+
+function appearanceSec() {
+  const size = el("select", { id: "uiSize", onchange: (e) => setUiSize(+e.target.value) },
+    ...UI_SIZES.map(([f, label]) => el("option", { value: String(f), text: label + " (" + Math.round(f * 100) + "%)", selected: Math.abs(uiSize() - f) < 0.01 ? true : null })));
+  const cur = pageStyle();
+  const opt = (value, label, sub) => {
+    const input = el("input", { type: "radio", name: "pageStyle", id: "pageStyle-" + value, value, checked: cur === value });
+    input.addEventListener("change", () => setPageStyle(value));
+    return el("label", { class: "radio", for: "pageStyle-" + value }, input, el("span", {}, el("b", { text: label }), el("small", { text: sub })));
+  };
+  return el("section", { class: "settings-sec", id: "appearanceSec" },
+    el("h3", { text: "Appearance" }),
+    el("div", { class: "field" }, el("label", { for: "uiSize", text: "Size of text and buttons" }), size,
+      el("p", { class: "hint", text: "Makes everything bigger or smaller, which helps on high-resolution screens. The side panel can also be made wider by dragging its left edge." })),
+    el("p", { class: "hint", style: "margin-top:12px", text: "Pages in dark mode (when Windows is set to dark):" }),
+    el("div", { class: "radios" },
+      opt("dim", "Dimmed", "Pages stay as printed, a little darker and warmer. Easier on the eyes at night."),
+      opt("dark", "Dark pages", "Light text on dark pages. Photos and X-rays will look like negatives."),
+      opt("paper", "Bright white", "Exactly as printed.")));
 }
 
 function updatesSec() {
