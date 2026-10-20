@@ -1,6 +1,6 @@
 // Everything drawn outside the PDF: library list, welcome screen, and the
 // inspector tabs (notes, to-research list, glossary).
-import { $, $$, el, norm, ago, iconBtn, searchGoogle, toast } from "./dom.js";
+import { $, $$, el, norm, ago, iconBtn, labelBtn, searchGoogle, toast } from "./dom.js";
 import { S, R, KIND, whoWrote } from "./state.js";
 import { glossFor, openPanel, openGlossaryEditor } from "./glossary.js";
 import { openPaper, gotoAnn, fitWidth } from "./reader.js";
@@ -208,15 +208,22 @@ function renderNotes(pane) {
 function annCard(a) {
   const card = el("article", { class: "card" + (S.focusAnn === a.id ? " focus" : ""), dataset: { id: a.id } });
   const gid = a.type === "lookup" ? glossFor(a.term || a.text) : null;
+  // A compact row: the two things you do most keep their word; the rest are icons with tooltips.
+  const nThread = threadCount(threadIdFor({ annId: a.id }));
   const actions = el("div", { class: "card-actions" },
-    el("button", { class: "btn ghost", onclick: () => gotoAnn(a.id) }, "Show in paper"),
-    el("button", { class: "btn ghost", onclick: () => editNote(a, card) }, a.note ? "Edit note" : "Add note"),
-    S.canWrite !== false ? el("button", { class: "btn ghost", title: "Record a voice note", onclick: (e) => startRecording(a.id, e.currentTarget, () => renderInspector()) }, "Voice note") : null,
-    (() => { const n = threadCount(threadIdFor({ annId: a.id })); return el("button", { class: "btn ghost", onclick: () => openThread({ annId: a.id }), title: "Discuss this with Claude or leave notes" }, n ? "Discuss · " + n : "Discuss"); })(),
+    labelBtn("locate", "Show in paper", () => gotoAnn(a.id), { text: "" }),
+    labelBtn("note", a.note ? "Edit note" : "Add note", () => editNote(a, card), { text: "Note" }),
+    (() => { const b = labelBtn("chat", nThread ? "Discuss (" + nThread + " so far)" : "Discuss with Claude, or leave notes", () => openThread({ annId: a.id }), { text: "Discuss" }); if (nThread) b.append(el("span", { class: "count", text: nThread })); return b; })(),
+    S.canWrite !== false ? labelBtn("mic", "Record a voice note", (e) => startRecording(a.id, e.currentTarget, () => renderInspector()), { text: "" }) : null,
     a.type === "lookup" ? (gid
-      ? el("button", { class: "btn ghost", onclick: (e) => openPanel(gid, e.currentTarget, { locked: true }) }, "Definition")
-      : el("button", { class: "btn ghost", onclick: () => openGlossaryEditor({ term: a.term || a.text }) }, "Define")) : null,
-    el("button", { class: "btn ghost danger", onclick: (e) => { e.currentTarget.replaceWith(el("button", { class: "btn danger", onclick: () => import("./undo.js").then((u) => u.removeHighlights([a])) }, "Delete")); } }, "Delete"));
+      ? labelBtn("book", "Open the definition", (e) => openPanel(gid, e.currentTarget, { locked: true }), { text: "" })
+      : labelBtn("book", "Define this term", () => openGlossaryEditor({ term: a.term || a.text }), { text: "Define" })) : null,
+    labelBtn("trash", "Delete highlight", (e) => {
+      const b = e.currentTarget;
+      if (b.classList.contains("confirm")) { import("./undo.js").then((u) => u.removeHighlights([a])); return; }
+      b.classList.add("confirm"); b.title = "Click again to delete"; b.append(document.createTextNode("Delete?"));
+      setTimeout(() => { if (b.isConnected) { b.classList.remove("confirm"); b.title = "Delete highlight"; b.lastChild.nodeType === 3 && b.lastChild.remove(); } }, 3500);
+    }, { text: "", cls: "btn danger" }));
   card.append(...[
     el("div", { class: "card-top" }, el("span", { class: "kind " + a.type, text: KIND[a.type] }), el("span", { text: "p. " + a.page }), whoWrote(a) ? el("span", { class: "who", text: whoWrote(a) }) : null, el("span", { class: "by", text: ago(a.at || Date.now()) })),
     el("blockquote", { text: a.text, title: "Show in paper", onclick: () => gotoAnn(a.id) }),
