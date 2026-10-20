@@ -58,7 +58,7 @@ This builds `dist/Marginalia Setup X.Y.Z.exe` on your own computer, the same thi
 
 ## Paper map
 
-The **Map** button (`Ctrl+M`) shows your library as a graph. Each PDF is matched to a real paper on OpenAlex (by its DOI, arXiv id or title; you can correct a match). Lines come from the papers themselves: an arrow when one cites the other, a dashed line when they share references. Draw your own with **Link to…**. Click any line to write why two papers connect, or have Claude draft a reason you can edit.
+The **Map** button (`Ctrl+M`) shows your library as a graph. Each PDF is matched to a real paper on OpenAlex (by its DOI, arXiv id or title; you can correct a match). Lines come from the papers themselves: a solid line when one cites the other, a dashed line when they share references. Draw your own with **Link to…**. Click any line to write why two papers connect, or have Claude draft a reason you can edit.
 
 - **Suggestions** (side panel) come in three kinds, each with a one-line reason:
   - *Close*: papers several of yours cite, or that cite yours.
@@ -67,6 +67,10 @@ The **Map** button (`Ctrl+M`) shows your library as a graph. Each PDF is matched
   Save one to your follow-up list, open it, or ask Claude why it might matter.
 - **Litmaps:** Litmaps has no way to start a search from another app. So **Find in Litmaps** copies the title and DOI and opens Litmaps for you to paste. To send a set of papers, select them (shift-click) and **Export for Litmaps**: you get a `.bib` file for Litmaps' Import.
 - Lookups use OpenAlex and Semantic Scholar, which are free and use no Claude usage. Settings → Paper lookups can turn them off, or take a free OpenAlex key for a bigger daily allowance.
+
+- **Look:** like Litmaps: each paper is a circle labelled by first author and year (its full title shows when you select it), bigger when it's cited more. Lines curve between papers with no arrowheads: solid for citations, dashed for shared references, thicker for links you made. Selecting a paper brings its connections forward.
+- **Colours:** right-click a paper (or use the swatches in its details) to give it a colour; select several to colour them together. Colours sync with your other settings.
+- **Citations over time:** the third arrangement is a chart, year published across and citations up (log scale), like Litmaps' default view.
 
 ## Sync between computers
 
