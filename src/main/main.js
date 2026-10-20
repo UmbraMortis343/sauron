@@ -58,8 +58,8 @@ function resolveAsset(urlPath) {
 /* ---------- window ---------- */
 function overlayColors() {
   return nativeTheme.shouldUseDarkColors
-    ? { color: "#131b22", symbolColor: "#e2e9ef", height: BAR_HEIGHT }
-    : { color: "#fbfcfd", symbolColor: "#16212b", height: BAR_HEIGHT };
+    ? { color: "#17181a", symbolColor: "#e9e6df", height: BAR_HEIGHT }
+    : { color: "#e6e2da", symbolColor: "#23261f", height: BAR_HEIGHT };
 }
 
 function savedBounds() {
@@ -82,7 +82,7 @@ function createWindow() {
     minHeight: 560,
     show: false,
     title: "Marginalia",
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#0c1217" : "#e9eef2",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#17181a" : "#e6e2da",
     titleBarStyle: "hidden",
     titleBarOverlay: overlayColors(),
     icon: path.join(ROOT, "build", "icon.png"),

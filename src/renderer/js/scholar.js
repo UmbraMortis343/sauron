@@ -41,7 +41,7 @@ export const findDoi = (s) => { const m = String(s || "").match(DOI_RE); return 
 const findArxiv = (s) => { const m = String(s || "").match(ARXIV_RE); return m ? m[1] : null; };
 
 // A PDF with no proper title shows its file name ("2004.00871v2"); use the real one once matched.
-const fileNameish = (t) => { const s = String(t || "").trim(); return !s || /^\d{4}\.\d{4,5}(v\d+)?$/i.test(s) || /\.(pdf|docx?)$/i.test(s) || (!/\s/.test(s) && /[\d_]/.test(s)) || s.length < 6; };
+const fileNameish = (t) => { const s = String(t || "").trim(); return !s || /^\(?(anonymous|untitled|no title)\)?$/i.test(s) || /^\d{4}\.\d{4,5}(v\d+)?$/i.test(s) || /\.(pdf|docx?)$/i.test(s) || (!/\s/.test(s) && /[\d_]/.test(s)) || s.length < 6; };
 const betterTitle = (p, w) => (w && w.title && fileNameish(p.title) && !p.titleSetByYou ? { title: w.title, fileName: p.title } : {});
 
 // Match a library paper to OpenAlex and remember the result on the paper (it syncs).

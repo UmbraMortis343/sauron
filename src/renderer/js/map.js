@@ -24,14 +24,16 @@ const M = {
   status: "",
   showShared: true, showSugg: false,
 };
-// Two arrangements, each remembering where you dragged papers:
-//   "links" – connected papers pull together;  "year" – oldest at the top, newest at the bottom.
-M.posLinks = {}; M.posYear = {}; M.mode = "links";
-try { M.posLinks = JSON.parse(localStorage.getItem("marginalia:mapPos") || "{}"); M.posYear = JSON.parse(localStorage.getItem("marginalia:mapPosYear") || "{}"); M.mode = localStorage.getItem("marginalia:mapMode") === "year" ? "year" : "links"; } catch {}
-M.pos = M.mode === "year" ? M.posYear : M.posLinks;
+// Three arrangements. The first two remember where you dragged papers:
+//   "links" – connected papers pull together;  "year" – oldest at the top, newest at the bottom;
+//   "cites" – a chart: when it was published across, how often it's cited up (nothing to drag).
+M.posLinks = {}; M.posYear = {}; M.posCites = {}; M.mode = "links";
+try { M.posLinks = JSON.parse(localStorage.getItem("marginalia:mapPos") || "{}"); M.posYear = JSON.parse(localStorage.getItem("marginalia:mapPosYear") || "{}"); const m = localStorage.getItem("marginalia:mapMode"); M.mode = m === "year" || m === "cites" ? m : "links"; } catch {}
+const posFor = (mode) => (mode === "year" ? M.posYear : mode === "cites" ? M.posCites : M.posLinks);
+M.pos = posFor(M.mode);
 const savePos = () => { try { localStorage.setItem("marginalia:mapPos", JSON.stringify(M.posLinks)); localStorage.setItem("marginalia:mapPosYear", JSON.stringify(M.posYear)); localStorage.setItem("marginalia:mapMode", M.mode); } catch {} };
-function setMode(mode) { M.mode = mode; M.pos = mode === "year" ? M.posYear : M.posLinks; M.fit = true; savePos(); renderMap(); }
-function resetLayout() { if (M.mode === "year") M.posYear = {}; else M.posLinks = {}; M.pos = M.mode === "year" ? M.posYear : M.posLinks; M.fit = true; renderMap(); }
+function setMode(mode) { M.mode = mode; M.pos = posFor(mode); M.fit = true; savePos(); renderMap(); }
+function resetLayout() { if (M.mode === "year") M.posYear = {}; else if (M.mode === "links") M.posLinks = {}; M.pos = posFor(M.mode); M.fit = true; renderMap(); }
 
 // The title to show: the real one once matched, even if the PDF only had a file name.
 const nameOf = (p) => (p.oa && p.oa.title && looksLikeFileName(p.title) && !p.titleSetByYou ? p.oa.title : p.title);
@@ -74,7 +76,7 @@ function matchAll() {
 
 // A PDF without a proper title shows its file name (e.g. "2004.00871v2").
 // Once it's matched, use the real title instead.
-export const looksLikeFileName = (t) => { const s = String(t || "").trim(); return !s || /^\d{4}\.\d{4,5}(v\d+)?$/i.test(s) || /\.(pdf|docx?)$/i.test(s) || (!/\s/.test(s) && /[\d_]/.test(s)) || s.length < 6; };
+export const looksLikeFileName = (t) => { const s = String(t || "").trim(); return !s || /^\(?(anonymous|untitled|no title)\)?$/i.test(s) || /^\d{4}\.\d{4,5}(v\d+)?$/i.test(s) || /\.(pdf|docx?)$/i.test(s) || (!/\s/.test(s) && /[\d_]/.test(s)) || s.length < 6; };
 async function fixTitles() {
   for (const p of [...S.papers.values()]) if (p.oa && p.oa.title && looksLikeFileName(p.title) && !p.titleSetByYou) await S.backend.put("papers", p.id, { ...p, title: p.oa.title, fileName: p.title }).catch(() => {});
 }
@@ -115,7 +117,7 @@ const visibleEdge = (e) => edgeKind(e) !== "shared" || M.showShared || (e.user &
 
 /* ---------- layout ---------- */
 function layout(papers, edges, { fresh = false } = {}) {
-  const W = 1000, H = 700;
+  const W = 1200, H = 820;
   const nodes = papers.map((p, i) => {
     const saved = !fresh && M.pos[p.id];
     const a = (i / Math.max(1, papers.length)) * Math.PI * 2;
@@ -123,12 +125,12 @@ function layout(papers, edges, { fresh = false } = {}) {
   });
   if (nodes.every((n) => n.fixed)) return;
   const idx = new Map(nodes.map((n, i) => [n.id, i]));
-  const springs = edges.filter(visibleEdge).map((e) => ({ s: idx.get(e.a), t: idx.get(e.b), len: e.user ? 120 : e.cites ? 140 : 190 - Math.min(60, e.shared * 6) }));
+  const springs = edges.filter(visibleEdge).map((e) => ({ s: idx.get(e.a), t: idx.get(e.b), len: e.user ? 150 : e.cites ? 170 : 230 - Math.min(60, e.shared * 6) }));
   for (let it = 0; it < 320; it++) {
     const cool = 1 - it / 320;
     for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
       const a = nodes[i], b = nodes[j]; let dx = b.x - a.x, dy = b.y - a.y; let d2 = dx * dx + dy * dy || 0.01;
-      const f = 9000 / d2, d = Math.sqrt(d2); dx /= d; dy /= d;
+      const f = 24000 / d2, d = Math.sqrt(d2); dx /= d; dy /= d;
       if (!a.fixed) { a.x -= dx * f * cool; a.y -= dy * f * cool; } if (!b.fixed) { b.x += dx * f * cool; b.y += dy * f * cool; }
     }
     for (const sp of springs) {
@@ -136,7 +138,7 @@ function layout(papers, edges, { fresh = false } = {}) {
       const f = (d - sp.len) * 0.04 * cool;
       if (!a.fixed) { a.x += dx / d * f; a.y += dy / d * f; } if (!b.fixed) { b.x -= dx / d * f; b.y -= dy / d * f; }
     }
-    for (const n of nodes) if (!n.fixed) { n.x += (W / 2 - n.x) * 0.012 * cool; n.y += (H / 2 - n.y) * 0.012 * cool; }
+    for (const n of nodes) if (!n.fixed) { n.x += (W / 2 - n.x) * 0.006 * cool; n.y += (H / 2 - n.y) * 0.006 * cool; }
   }
   for (const n of nodes) M.pos[n.id] = { x: Math.round(n.x), y: Math.round(n.y) };
   savePos();
@@ -147,13 +149,14 @@ function layout(papers, edges, { fresh = false } = {}) {
 function layoutYear(papers, edges) {
   const yearOf = (p) => (p.oa && p.oa.year) || null;
   const years = papers.map(yearOf).filter(Boolean);
-  const min = years.length ? Math.min(...years) : 0, max = years.length ? Math.max(...years) : 0;
-  const span = Math.max(1, max - min);
-  const step = Math.max(46, Math.min(110, 700 / span));
-  const yFor = (yr) => (yr ? 80 + (yr - min) * step : 80 + span * step + 120);
+  // one row per year that has a paper (a gap of years just shows as a longer step)
+  const distinct = [...new Set(years)].sort((a, b) => a - b);
+  const rowOf = new Map(distinct.map((yr, i) => [yr, i]));
+  const step = Math.max(60, Math.min(110, 640 / Math.max(1, distinct.length)));
+  const yFor = (yr) => (yr ? 80 + rowOf.get(yr) * step : 80 + distinct.length * step + 40);
   M.yearRows = [...new Set(years)].sort((a, b) => a - b).map((yr) => ({ year: yr, y: yFor(yr) }));
   if (papers.some((p) => !yearOf(p))) M.yearRows.push({ year: null, y: yFor(null) });
-  const nodes = papers.map((p, i) => { const saved = M.pos[p.id]; return { id: p.id, x: saved ? saved.x : 500 + (i % 2 ? 1 : -1) * (40 + i * 37) % 420, y: yFor(yearOf(p)), fixed: !!saved }; });
+  const nodes = papers.map((p, i) => { const saved = M.pos[p.id]; return { id: p.id, x: saved ? saved.x : 500 + (i % 2 ? 1 : -1) * ((40 + i * 37) % 420), y: yFor(yearOf(p)), fixed: !!saved }; });
   if (!nodes.every((n) => n.fixed)) {
     const idx = new Map(nodes.map((n, i) => [n.id, i]));
     const springs = edges.filter(visibleEdge).map((e) => [idx.get(e.a), idx.get(e.b)]).filter(([a, b]) => a != null && b != null);
@@ -172,21 +175,109 @@ function layoutYear(papers, edges) {
   savePos();
 }
 
-/* ---------- colours by field ---------- */
-function fieldColours(papers) {
-  const count = new Map();
-  for (const p of papers) { const f = p.oa && p.oa.topic && p.oa.topic.field; if (f) count.set(f, (count.get(f) || 0) + 1); }
-  const order = [...count.entries()].sort((a, b) => b[1] - a[1]).map(([f]) => f);
-  return new Map(order.map((f, i) => [f, "var(--fc" + ((i % 8) + 1) + ")"]));
+// Citations over time: a chart. Across: when the paper came out (newest on the
+// right). Up: how often it's cited, on a log scale so a 9,000-citation classic
+// and a 12-citation preprint both fit. Nothing to drag here; the place is the data.
+const CX = { w: 920, h: 560, left: 70, top: 40 };
+function layoutCites(papers) {
+  // size the chart to the canvas it's drawn in, so it fills the space without zooming
+  const svg = $("#mapView .map-svg"); const b = svg && svg.getBoundingClientRect();
+  if (b && b.width > 300 && b.height > 200) { CX.w = Math.round(b.width) - 24; CX.h = Math.round(b.height) - 60; }
+  const yearOf = (p) => (p.oa && p.oa.year) || null;
+  const years = papers.map(yearOf).filter(Boolean);
+  let y0 = years.length ? Math.min(...years) : new Date().getFullYear() - 5, y1 = years.length ? Math.max(...years) : new Date().getFullYear();
+  if (y1 - y0 < 4) { const mid = (y0 + y1) / 2; y0 = Math.floor(mid - 2); y1 = Math.ceil(mid + 2); }
+  y1 = Math.max(y1, Math.min(new Date().getFullYear(), y1 + 1));   // a little room after the newest paper
+  const cites = papers.map((p) => (p.oa ? p.oa.cited || 0 : null)).filter((c) => c != null);
+  const top = Math.max(10, ...cites);
+  const logTop = Math.ceil(Math.log10(top + 1));
+  const xFor = (yr) => CX.left + ((yr - y0) / (y1 - y0)) * (CX.w - CX.left - 150);   // room on the right for labels
+  const yFor = (c) => CX.top + (1 - Math.log10((c || 0) + 1) / logTop) * (CX.h - CX.top - 60);
+  // axes: every year (or every other, when there are many), citation powers of ten
+  const step = y1 - y0 > 24 ? 5 : y1 - y0 > 12 ? 2 : 1;
+  const xs = []; for (let yr = Math.ceil(y0 / step) * step; yr <= y1; yr += step) xs.push({ year: yr, x: xFor(yr) });
+  const ys = []; for (let e = 0; e <= logTop; e++) ys.push({ n: e === 0 ? 0 : 10 ** e, y: yFor(e === 0 ? 0 : 10 ** e) });
+  M.axes = { xs, ys, x0: CX.left, x1: CX.w - 130, y0: CX.top - 10, y1: CX.h - 50, noDateX: CX.w - 100, right: CX.w };
+  const nodes = papers.map((p) => ({ id: p.id, x: yearOf(p) ? xFor(yearOf(p)) : M.axes.noDateX, y: p.oa ? yFor(p.oa.cited || 0) : M.axes.y1 + 24, r: radiusOf(p) }));
+  // nudge overlapping papers apart a little, so two from the same year with the same count both show
+  for (let it = 0; it < 40; it++) for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+    const a = nodes[i], b = nodes[j]; let dx = b.x - a.x, dy = b.y - a.y; const d = Math.hypot(dx, dy) || 0.01, min = a.r + b.r + 4;
+    if (d >= min) continue;
+    const push = (min - d) / 2; dx /= d; dy /= d;
+    a.x -= dx * push * 0.3; a.y -= dy * push; b.x += dx * push * 0.3; b.y += dy * push;
+  }
+  M.posCites = {}; for (const n of nodes) M.posCites[n.id] = { x: Math.round(n.x), y: Math.round(n.y) };
+  M.pos = M.posCites;
+}
+
+// A soft S-curve between two papers, the way Litmaps draws them: it leaves and enters
+// each circle level (sideways when the papers sit side by side, up/down when they're
+// stacked), starting and ending at the circles' edges.
+function curve(A, B, rA = 0, rB = 0) {
+  const dx = B.x - A.x, dy = B.y - A.y;
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    const sx = Math.sign(dx) || 1, x1 = A.x + sx * rA, x2 = B.x - sx * rB, m = (x2 - x1) * 0.5;
+    return `M${x1} ${A.y} C${x1 + m} ${A.y} ${x2 - m} ${B.y} ${x2} ${B.y}`;
+  }
+  const sy = Math.sign(dy) || 1, y1 = A.y + sy * rA, y2 = B.y - sy * rB, m = (y2 - y1) * 0.5;
+  return `M${A.x} ${y1} C${A.x} ${y1 + m} ${B.x} ${y2 - m} ${B.x} ${y2}`;
+}
+
+// Short labels like Litmaps: first author's surname and the year ("Mitton 2000").
+// Papers that aren't matched yet show the start of their title.
+const surname = (n) => { const parts = String(n || "").replace(/,.*$/, "").trim().split(/\s+/); return parts[parts.length - 1] || ""; };
+export function shortName(p) {
+  const w = p.oa;
+  if (w && w.authors && w.authors.length && surname(w.authors[0])) return surname(w.authors[0]) + (w.year ? " " + w.year : "");
+  const t = nameOf(p); return t.length > 24 ? t.slice(0, 22).trim() + "…" : t;
+}
+
+/* ---------- your colours for papers (synced with the map settings) ---------- */
+export const MAP_COLOURS = [["c1", "Slate"], ["c2", "Blue"], ["c3", "Teal"], ["c4", "Green"], ["c5", "Amber"], ["c6", "Orange"], ["c7", "Rose"], ["c8", "Violet"]];
+const colourOf = (id) => (((S.meta.get("map") || {}).colours) || {})[id] || null;
+async function setColour(ids, token) {
+  const cur = S.meta.get("map") || {}; const colours = { ...(cur.colours || {}) };
+  for (const id of ids) { if (token) colours[id] = token; else delete colours[id]; }
+  await S.backend.put("meta", "map", { ...cur, colours });
+}
+function swatches(ids) {
+  const cur = ids.length === 1 ? colourOf(ids[0]) : null;
+  return el("div", { class: "swatches", role: "group", "aria-label": "Colour on the map" },
+    el("button", { class: "swatch-btn none", "aria-pressed": String(!cur), title: "No colour", "aria-label": "No colour", onclick: (e) => { e.stopPropagation(); setColour(ids, null); closeNodeMenu(); } }),
+    ...MAP_COLOURS.map(([t, name]) => el("button", { class: "swatch-btn", style: "--sw:var(--m" + t + ")", "aria-pressed": String(cur === t), title: name, "aria-label": name, onclick: (e) => { e.stopPropagation(); setColour(ids, t); closeNodeMenu(); } })));
+}
+
+// Right-click a paper: colour it, open it, link it, or hide it.
+let nodeMenu = null;
+function closeNodeMenu() { if (nodeMenu) { nodeMenu.remove(); nodeMenu = null; } }
+function openNodeMenu(p, x, y) {
+  closeNodeMenu();
+  const ids = M.sel.has(p.id) && M.sel.size > 1 ? [...M.sel] : [p.id];
+  nodeMenu = el("div", { class: "map-pop", role: "menu", "aria-label": "Paper options" },
+    el("div", { class: "map-pop-head" }, el("b", { text: ids.length > 1 ? ids.length + " papers" : shortName(p) }), ids.length > 1 ? null : el("span", { text: nameOf(p) })),
+    el("div", { class: "map-pop-label", text: "Colour" }), swatches(ids),
+    el("div", { class: "map-pop-actions" },
+      ids.length === 1 ? el("button", { role: "menuitem", onclick: async () => { closeNodeMenu(); const { openPaper } = await import("./reader.js"); toggleMap(false); openPaper(p.id); } }, "Open") : null,
+      ids.length === 1 ? el("button", { role: "menuitem", onclick: () => { closeNodeMenu(); M.linkFrom = p.id; renderMap(); } }, "Link to…") : null,
+      el("button", { role: "menuitem", onclick: async () => { closeNodeMenu(); await setHidden(ids, true); M.sel.clear(); toast(ids.length > 1 ? "Hid " + ids.length + " papers from the map." : "Hidden from the map. Bring it back from “hidden” at the top."); } }, "Hide from map")));
+  document.body.append(nodeMenu);
+  const w = nodeMenu.offsetWidth, h = nodeMenu.offsetHeight;
+  nodeMenu.style.left = Math.max(8, Math.min(innerWidth - w - 8, x + 4)) + "px";
+  nodeMenu.style.top = Math.max(56, Math.min(innerHeight - h - 8, y + 4)) + "px";
+  const away = (e) => { if (nodeMenu && !nodeMenu.contains(e.target)) { closeNodeMenu(); off(); } };
+  const esc = (e) => { if (e.key === "Escape") { e.stopPropagation(); closeNodeMenu(); off(); } };
+  const off = () => { document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", esc, true); };
+  setTimeout(() => { document.addEventListener("pointerdown", away, true); document.addEventListener("keydown", esc, true); }, 0);
 }
 
 /* ---------- drawing ---------- */
 export function renderMap() {
-  if (!mapOpen()) return;
+  if (!mapOpen()) { closeNodeMenu(); return; }
+  { const old = $("#mapView .map-svg"); if (old) M.visW = old.getBoundingClientRect().width; }
   const root = $("#mapView");
   const { papers, edges } = graph();
-  if (M.mode === "year") layoutYear(papers, edges); else layout(papers, edges);
-  const colours = fieldColours(papers);
+  if (M.mode === "year") layoutYear(papers, edges); else if (M.mode === "cites") layoutCites(papers); else layout(papers, edges);
+
 
   const unmatched = papers.filter((p) => !p.oa).length;
   const bar = el("div", { class: "map-bar" },
@@ -202,14 +293,24 @@ export function renderMap() {
     el("label", { class: "check" }, el("input", { type: "checkbox", checked: M.showSugg ? true : null, onchange: (e) => { M.showSugg = e.target.checked; if (M.showSugg && !M.recs) loadSuggestions(); renderMap(); } }), "Suggestions on map"),
     el("div", { class: "seg", role: "group", "aria-label": "Arrange the map" },
       el("button", { "aria-pressed": String(M.mode === "links"), title: "Connected papers pull together", onclick: () => setMode("links") }, "By links"),
-      el("button", { "aria-pressed": String(M.mode === "year"), title: "Oldest at the top, newest at the bottom", onclick: () => setMode("year") }, "By year")),
-    el("button", { class: "btn", title: "Lay the map out again", onclick: resetLayout }, "Re-arrange"),
+      el("button", { "aria-pressed": String(M.mode === "year"), title: "Oldest at the top, newest at the bottom", onclick: () => setMode("year") }, "By year"),
+      el("button", { "aria-pressed": String(M.mode === "cites"), title: "A chart: when each paper came out across, how often it's cited up", onclick: () => setMode("cites") }, "Citations over time")),
+    M.mode !== "cites" ? el("button", { class: "btn", title: "Lay the map out again", onclick: resetLayout }, "Re-arrange") : null,
     el("button", { class: "btn", disabled: M.sel.size ? null : true, title: "Save the selected papers as a .bib file to import into Litmaps", onclick: () => exportForLitmaps([...M.sel].map((id) => S.papers.get(id)).filter((p) => p && p.oa).map((p) => p.oa), "marginalia-papers") }, "Export " + (M.sel.size || "") + " for Litmaps"));
 
   const svg = svgEl("svg", { class: "map-svg", role: "img", "aria-label": "Map of your papers and how they connect" });
   const g = svgEl("g", { transform: `translate(${M.view.x},${M.view.y}) scale(${M.view.k})` });
-  svg.append(svgEl("defs", {}, svgEl("marker", { id: "arrow", viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" }, svgEl("path", { d: "M0 1L9 5L0 9z", class: "arrowhead" }))), g);
+  svg.append(g);
 
+  // the chart's axes
+  if (M.mode === "cites" && M.axes) {
+    const ax = M.axes, grid = svgEl("g", { class: "axis" });
+    for (const t of ax.ys) grid.append(svgEl("line", { x1: ax.x0, y1: t.y, x2: ax.x1, y2: t.y, class: t.n === 0 ? "major" : null }), svgEl("text", { x: ax.x0 - 10, y: t.y + 4, "text-anchor": "end" }, t.n === 0 ? "0" : t.n >= 1000 ? t.n / 1000 + "k" : String(t.n)));
+    for (const t of ax.xs) grid.append(svgEl("line", { x1: t.x, y1: ax.y0, x2: t.x, y2: ax.y1 }), svgEl("text", { x: t.x, y: ax.y1 + 18, "text-anchor": "middle" }, String(t.year)));
+    grid.append(svgEl("text", { x: ax.x0 - 10, y: ax.y0 - 8, "text-anchor": "end", class: "title" }, "Citations"), svgEl("text", { x: ax.x1, y: ax.y1 + 36, "text-anchor": "end", class: "title" }, "Published →"));
+    if (papers.some((p) => !(p.oa && p.oa.year))) grid.append(svgEl("text", { x: ax.noDateX, y: ax.y1 + 18, "text-anchor": "middle" }, "no date"));
+    g.append(grid);
+  }
   // year rows
   if (M.mode === "year" && M.yearRows) {
     const xs = papers.map((p) => M.pos[p.id]).filter(Boolean).map((q) => q.x);
@@ -222,10 +323,12 @@ export function renderMap() {
     if (!visibleEdge(e)) continue;
     const A = M.pos[e.a], B = M.pos[e.b]; if (!A || !B) continue;
     const kind = edgeKind(e);
-    let [x1, y1, x2, y2] = [A.x, A.y, B.x, B.y];
-    if (e.cites && kind !== "user") { if (e.cites.from === e.b) [x1, y1, x2, y2] = [B.x, B.y, A.x, A.y]; const d = Math.hypot(x2 - x1, y2 - y1) || 1, to = S.papers.get(e.cites.to), cut = (to ? radiusOf(to) : 10) + 5; x2 -= (x2 - x1) / d * cut; y2 -= (y2 - y1) / d * cut; }
-    const line = svgEl("line", { x1, y1, x2, y2, class: "edge " + kind + (M.edge === e.key ? " sel" : "") + (e.user && e.user.reason ? " reasoned" : ""), "stroke-width": kind === "shared" ? Math.min(5, 1 + e.shared * 0.4) : null, "marker-end": e.cites && kind !== "user" ? "url(#arrow)" : null });
-    const hit = svgEl("line", { x1, y1, x2, y2, class: "edge-hit" });
+    const pa = S.papers.get(e.a), pb = S.papers.get(e.b);
+    const d = curve(A, B, pa ? radiusOf(pa) : 8, pb ? radiusOf(pb) : 8);
+    // with a paper selected, its own lines stand out and the rest step back
+    const focus = M.sel.size ? (M.sel.has(e.a) || M.sel.has(e.b) ? " hot" : " dim") : "";
+    const line = svgEl("path", { d, class: "edge " + kind + focus + (M.edge === e.key ? " sel" : "") + (e.user && e.user.reason ? " reasoned" : "") });
+    const hit = svgEl("path", { d, class: "edge-hit" });
     const grp = svgEl("g", { class: "edge-g" }, line, hit, svgEl("title", {}, edgeLabel(e)));
     grp.addEventListener("click", (ev) => { ev.stopPropagation(); M.edge = e.key; M.tab = "details"; M.sel.clear(); renderMap(); });
     g.append(grp);
@@ -239,27 +342,51 @@ export function renderMap() {
       const base = anchors.length ? { x: anchors.reduce((s, a) => s + a.x, 0) / anchors.length, y: anchors.reduce((s, a) => s + a.y, 0) / anchors.length } : { x: 500, y: 350 };
       const ang = i * 2.399, rad = 70 + (i % 3) * 22;
       const x = base.x + Math.cos(ang) * rad, y = base.y + Math.sin(ang) * rad;
-      for (const a of anchors) g.append(svgEl("line", { x1: a.x, y1: a.y, x2: x, y2: y, class: "edge sugg " + r.kind }));
+      for (const a of anchors) g.append(svgEl("path", { d: curve(a, { x, y }, 8, 7), class: "edge sugg " + r.kind }));
       const c = svgEl("g", { class: "node sugg " + r.kind, transform: `translate(${x},${y})`, tabindex: "0" }, svgEl("circle", { r: 6 }), svgEl("title", {}, r.work.title + "\n" + r.why));
       c.addEventListener("click", (ev) => { ev.stopPropagation(); M.tab = "suggest"; M.focusRec = recKey(r); renderMap(); });
       g.append(c);
     });
   }
 
-  // paper nodes
-  for (const p of papers) {
+  // In the chart, labels find a free spot around their circle (most-cited first) and
+  // give way rather than pile up; the title is still in the tooltip and the side panel.
+  const labelAt = new Map();
+  if (M.mode !== "year") {
+    const boxes = papers.map((p) => { const P = M.pos[p.id]; const r = radiusOf(p); return P ? { x: P.x - r - 5, y: P.y - r - 5, w: 2 * r + 10, h: 2 * r + 10 } : null; }).filter(Boolean);
+    const hits = (b) => b.x < 4 || b.x + b.w > (M.axes ? M.axes.right : 1e9) || b.y < 4 || boxes.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
+    const order = [...papers].sort((a, b) => (M.sel.has(b.id) - M.sel.has(a.id)) || ((b.oa && b.oa.cited) || 0) - ((a.oa && a.oa.cited) || 0));
+    for (const p of order) {
+      const P = M.pos[p.id]; if (!P) continue;
+      const r = radiusOf(p), sel = M.sel.has(p.id);
+      const text = sel ? pillText(p) : shortName(p);
+      const w = text.length * (sel ? 6.9 : 6.6) + (sel ? 28 : 8), h = sel ? 26 : 16;
+      const spots = sel ? [["below", P.x - w / 2, P.y + r + 8], ["above", P.x - w / 2, P.y - r - 8 - h]]   // the title pill sits under (or over) its paper
+        : [["below", P.x - w / 2, P.y + r + 6], ["right", P.x + r + 7, P.y - h / 2], ["above", P.x - w / 2, P.y - r - 6 - h], ["left", P.x - r - 7 - w, P.y - h / 2]];
+      if (M.mode === "cites" && P.x < M.axes.x0 + w / 2) spots.unshift(spots.splice(1, 1)[0]);   // near the left axis: to the right first
+      let placed = null;
+      for (const [where, x, y] of spots) { const b = { x, y, w, h }; if (!hits(b)) { placed = { where, text }; boxes.push(b); break; } }
+      if (!placed && sel) { placed = { where: "below", text }; boxes.push({ x: P.x - w / 2, y: P.y + r + 6, w, h }); }
+      labelAt.set(p.id, placed);
+    }
+  }
+  // the selected papers' neighbours stay bright; everything else fades a little
+  const neighbours = new Set();
+  if (M.sel.size) for (const e of edges) { if (!visibleEdge(e)) continue; if (M.sel.has(e.a)) neighbours.add(e.b); if (M.sel.has(e.b)) neighbours.add(e.a); }
+  // paper nodes (selected ones last, so their title pill sits on top)
+  for (const p of [...papers].sort((a, b) => M.sel.has(a.id) - M.sel.has(b.id))) {
     const P = M.pos[p.id]; if (!P) continue;
     const field = p.oa && p.oa.topic && p.oa.topic.field;
     const r = radiusOf(p), name = nameOf(p), sel = M.sel.has(p.id);
-    const lines = sel ? wrap(name, 34, 5) : [name.length > 38 ? name.slice(0, 36).trim() + "…" : name];
-    const node = svgEl("g", { class: "node" + (p.oa ? "" : " unmatched") + (p.sample ? " sample" : "") + (sel ? " sel" : "") + (M.linkFrom === p.id ? " linking" : ""), transform: `translate(${P.x},${P.y})`, tabindex: "0", role: "button", "aria-label": name },
-      sel ? svgEl("circle", { r: r + 6, class: "halo" }) : null,
-      svgEl("circle", { r, class: "dot", style: field ? "fill:" + colours.get(field) : null }),
-      // by year: names sit to the right (the row shows the year); otherwise under the circle
+    const lab = M.mode !== "year" ? labelAt.get(p.id) : null;
+    const colour = colourOf(p.id);
+    const node = svgEl("g", { class: "node" + (p.oa ? "" : " unmatched") + (p.sample ? " sample" : "") + (sel ? " sel" : "") + (colour ? " coloured" : "") + (M.linkFrom === p.id ? " linking" : "") + (M.sel.size && !sel && !neighbours.has(p.id) ? " dim" : ""), transform: `translate(${P.x},${P.y})`, tabindex: "0", role: "button", "aria-label": name, style: colour ? "--nc:var(--m" + colour + ")" : null },
+      sel ? svgEl("circle", { r: r + 5, class: "halo" }) : null,
+      svgEl("circle", { r, class: "dot" }),
+      // by year: names sit to the right (the row shows the year); otherwise around the circle
       ...(M.mode === "year"
-        ? lines.map((t, i) => svgEl("text", { x: r + 8, y: 4 + (i - (lines.length - 1) / 2) * 14, class: "label side" }, t))
-        : lines.map((t, i) => svgEl("text", { y: r + 14 + i * 14, class: "label" }, t))),
-      p.oa && p.oa.year && M.mode !== "year" ? svgEl("text", { y: r + 13 + lines.length * 14, class: "year" }, String(p.oa.year)) : null,
+        ? (sel ? pill(pillText(p), r, "right", P.x) : [svgEl("text", { x: r + 8, y: 4, class: "label side" }, shortName(p))])
+        : labelBlock(p, sel, lab, r)),
       svgEl("title", {}, name + (field ? "\n" + field : "") + (p.oa ? "\nCited " + (p.oa.cited || 0) + " times" : "\nNot matched to a known paper yet")));
     attachNode(node, p, P);
     g.append(node);
@@ -273,7 +400,7 @@ export function renderMap() {
     el("span", {}, el("i", { class: "lg shared" }), "share references"),
     el("span", {}, el("i", { class: "lg user" }), "your link"),
     el("span", { title: "Circle size shows how often a paper is cited (from OpenAlex)" }, el("i", { class: "lg size" }), "bigger = more cited"),
-    ...[...colours.entries()].slice(0, 6).map(([f, c]) => el("span", {}, el("i", { class: "lg dot", style: "background:" + c }), f)));
+    el("span", { class: "lg-tip" }, "Right-click a paper to colour it"));
 
   const canvas = el("div", { class: "map-canvas" }, svg, legend,
     !papers.length ? el("div", { class: "map-empty" }, el("b", { text: "No papers yet" }), "Add PDFs to see how they connect.") : null,
@@ -302,10 +429,36 @@ function fitView() {
   const b = svg.getBoundingClientRect(), W = b.width, H = b.height; if (!W || !H) return;
   M.fit = false;
   const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-  const x0 = Math.min(...xs) - 120, x1 = Math.max(...xs) + 120, y0 = Math.min(...ys) - 70, y1 = Math.max(...ys) + 90;
-  const k = Math.max(0.35, Math.min(1.5, W / (x1 - x0), H / (y1 - y0)));
+  let x0 = Math.min(...xs) - 120, x1 = Math.max(...xs) + 120, y0 = Math.min(...ys) - 70, y1 = Math.max(...ys) + 90;
+  if (M.mode === "cites" && M.axes) { x0 = M.axes.x0 - 62; x1 = Math.max(x1, M.axes.x1 + 24); y0 = M.axes.y0 - 36; y1 = Math.max(y1, M.axes.y1 + 50); }
+  const k = Math.max(0.35, Math.min(M.mode === "cites" ? 1 : 1.15, W / (x1 - x0), H / (y1 - y0)));
   M.view = { k, x: W / 2 - ((x0 + x1) / 2) * k, y: H / 2 - ((y0 + y1) / 2) * k };
   g.setAttribute("transform", `translate(${M.view.x},${M.view.y}) scale(${M.view.k})`);
+}
+
+// The selected paper's title, in a pill under it (like Litmaps).
+const pillText = (p) => { const t = nameOf(p); return t.length > 58 ? t.slice(0, 56).trim() + "…" : t; };
+function pill(text, r, where = "below", px = null) {
+  const w = text.length * 6.9 + 28, h = 26;
+  let x = where === "right" ? r + 8 : where === "left" ? -r - 8 - w : -w / 2;
+  // keep it inside the part of the map you can see
+  if (px != null && M.visW) {
+    const v0 = -M.view.x / M.view.k + 8, v1 = (M.visW - M.view.x) / M.view.k - 8;
+    if (px + x + w > v1) x = v1 - w - px;
+    if (px + x < v0) x = v0 - px;
+  }
+  const y = where === "below" ? r + 8 : where === "above" ? -r - 8 - h : -h / 2;
+  return [svgEl("rect", { x, y, width: w, height: h, rx: 13, class: "pill-bg" }), svgEl("text", { x: x + w / 2, y: y + h / 2 + 4.5, class: "label pill-t" }, text)];
+}
+// A node's caption: its short name, or (when selected) its title in a pill,
+// on whichever side the label placer found room.
+function labelBlock(p, sel, lab, r) {
+  if (!lab) return [];
+  if (sel) return pill(lab.text, r, lab.where, (M.pos[p.id] || {}).x);
+  const t = lab.text;
+  if (lab.where === "below") return [svgEl("text", { y: r + 16, class: "label" }, t)];
+  if (lab.where === "above") return [svgEl("text", { y: -r - 8, class: "label" }, t)];
+  return [svgEl("text", { x: lab.where === "right" ? r + 8 : -r - 8, y: 4, class: "label side" + (lab.where === "left" ? " end" : "") }, t)];
 }
 
 // Break a title into lines for the map.
@@ -337,11 +490,12 @@ function attachNode(node, p, P) {
     if (!drag) return;
     const dx = (ev.clientX - drag.x) / M.view.k, dy = (ev.clientY - drag.y) / M.view.k;
     if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
-    if (drag.moved) { P.x = drag.ox + dx; if (M.mode !== "year") P.y = drag.oy + dy; node.setAttribute("transform", `translate(${P.x},${P.y})`); }
+    if (drag.moved && M.mode !== "cites") { P.x = drag.ox + dx; if (M.mode !== "year") P.y = drag.oy + dy; node.setAttribute("transform", `translate(${P.x},${P.y})`); }
   });
   node.addEventListener("pointerup", (ev) => {
     const d = drag; drag = null; if (!d) return;
-    if (d.moved) { savePos(); renderMap(); return; }
+    if (d.moved && M.mode !== "cites") { savePos(); renderMap(); return; }
+    if (d.moved) return;
     ev.stopPropagation();
     if (M.linkFrom) { const from = M.linkFrom; M.linkFrom = null; if (from !== p.id) startLink(from, p.id); else renderMap(); return; }
     if (ev.shiftKey || ev.ctrlKey || ev.metaKey) { if (M.sel.has(p.id)) M.sel.delete(p.id); else M.sel.add(p.id); }
@@ -349,6 +503,7 @@ function attachNode(node, p, P) {
     M.edge = null; M.tab = "details"; renderMap();
   });
   node.addEventListener("click", (ev) => ev.stopPropagation());
+  node.addEventListener("contextmenu", (ev) => { ev.preventDefault(); ev.stopPropagation(); openNodeMenu(p, ev.clientX, ev.clientY); });
   node.addEventListener("dblclick", async (ev) => { ev.stopPropagation(); const { openPaper } = await import("./reader.js"); toggleMap(false); openPaper(p.id); });
   node.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { M.sel = new Set([p.id]); M.edge = null; M.tab = "details"; renderMap(); } });
 }
@@ -379,6 +534,7 @@ function detailsPane(edges) {
     return el("div", { class: "map-detail" },
       el("h3", { text: ps.length + " papers selected" }),
       el("ul", { class: "plain" }, ...ps.map((p) => el("li", { text: nameOf(p) }))),
+      el("div", { class: "colour-row" }, el("span", { class: "hint", text: "Colour them on the map" }), swatches(ps.map((p) => p.id))),
       el("div", { class: "card-actions" },
         el("button", { class: "btn primary", onclick: () => exportForLitmaps(ps.filter((p) => p.oa).map((p) => p.oa), "marginalia-papers") }, "Export for Litmaps (.bib)"),
         ps.length === 2 ? el("button", { class: "btn", onclick: () => startLink(ps[0].id, ps[1].id) }, "Link these two") : null,
@@ -388,7 +544,7 @@ function detailsPane(edges) {
   const p = M.sel.size === 1 && S.papers.get([...M.sel][0]);
   if (!p) return el("div", { class: "map-detail" },
     el("p", { class: "hint", text: "Click a paper to see how it connects. Click a line to see or write why two papers are linked. Shift-click to select several. Double-click a paper to open it." }),
-    el("p", { class: "hint", text: "Lines come from the papers' own citations (OpenAlex): an arrow means one cites the other; a dashed line means they share references. Purple lines are links you made." }));
+    el("p", { class: "hint", text: "Lines come from the papers' own citations (OpenAlex): a solid line means one cites the other, a dashed line means they share references, and a thicker line is a link you made. Right-click a paper to give it a colour." }));
 
   const w = p.oa;
   const mine = edges.filter((e) => e.a === p.id || e.b === p.id);
@@ -398,6 +554,7 @@ function detailsPane(edges) {
     w ? el("div", { class: "ref-meta", text: workLine(w) }) : null,
     w && w.topic ? el("div", { class: "chips" }, el("span", { class: "chip static", text: w.topic.field || "" }), el("span", { class: "chip static", text: w.topic.name })) : null,
     matchBox(p),
+    el("div", { class: "colour-row" }, el("span", { class: "hint", text: "Colour on the map" }), swatches([p.id])),
     el("div", { class: "card-actions" },
       el("button", { class: "btn primary", onclick: async () => { const { openPaper } = await import("./reader.js"); toggleMap(false); openPaper(p.id); } }, "Open"),
       el("button", { class: "btn", onclick: () => { M.linkFrom = p.id; renderMap(); } }, "Link to…"),
