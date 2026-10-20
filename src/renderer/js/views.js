@@ -8,6 +8,7 @@ import { deletePaper, loadSample, removeExamples, exportKind } from "./library.j
 import { renderThread, openThread, threadIdFor, threadCount } from "./discuss.js";
 import { openRefs, doneRefs, refCard } from "./refs.js";
 import { startRecording, clipList, micButton } from "./voice.js";
+import { isMinimised, setMinimised, shortenNote } from "./notes.js";
 
 /* ---------- derived data ---------- */
 export function paperAnns(pid) {
@@ -201,6 +202,10 @@ function renderNotes(pane) {
     el("button", { class: "chip", "aria-pressed": String(S.filter === f), onclick: () => { S.filter = f; renderInspector(); } },
       f !== "all" ? el("i", { class: "dot " + f }) : null, f === "all" ? "All " + all.length : KIND[f] + " " + count(f))))];
   if (!all.length) nodes.push(el("div", { class: "empty" }, el("b", { text: "Nothing marked in this paper yet" }), "Select text in the paper, then choose Important, Look up, Thought or Discuss. Keyboard: select, then press 1, 2, 3 or 4."));
+  if (list.length > 1) {
+    const allMin = list.every((a) => isMinimised(a.id));
+    nodes[0].append(el("span", { class: "spacer" }), el("button", { class: "chip ghost-chip", title: allMin ? "Show every note in full" : "Show each note as one line", onclick: () => { setMinimised(list.map((a) => a.id), !allMin); renderInspector(); } }, allMin ? "Expand all" : "Minimise all"));
+  }
   for (const a of list) nodes.push(annCard(a));
   pane.replaceChildren(...nodes);
 }
@@ -224,12 +229,27 @@ function annCard(a) {
       b.classList.add("confirm"); b.title = "Click again to delete"; b.append(document.createTextNode("Delete?"));
       setTimeout(() => { if (b.isConnected) { b.classList.remove("confirm"); b.title = "Delete highlight"; b.lastChild.nodeType === 3 && b.lastChild.remove(); } }, 3500);
     }, { text: "", cls: "btn danger" }));
+  const min = isMinimised(a.id);
+  if (min) card.classList.add("min");
+  const toggle = el("button", { class: "min-btn", type: "button", "aria-expanded": String(!min), title: min ? "Expand" : "Minimise", "aria-label": min ? "Expand this note" : "Minimise this note",
+    onclick: (e) => { e.stopPropagation(); setMinimised([a.id], !min); renderInspector(); } });
+  toggle.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>';
+  // long notes show their first lines; the rest is a click away (or shorten them to key points)
+  const long = a.note && (a.note.length > 360 || a.note.split("\n").length > 7);
+  const open = S.openNotes && S.openNotes.has(a.id);
+  const noteEl = a.note ? el("div", { class: "note" + (long && !open ? " clamped" : ""), text: a.note }) : null;
+  const noteFoot = long ? el("div", { class: "note-foot" },
+    el("button", { class: "linklike small", type: "button", onclick: (e) => { e.stopPropagation(); S.openNotes ||= new Set(); if (open) S.openNotes.delete(a.id); else S.openNotes.add(a.id); renderInspector(); } }, open ? "Show less" : "Show all"),
+    S.canWrite !== false && a.note.length > 420 ? el("button", { class: "linklike small", type: "button", title: "Replace this note with its 3–5 key points (you can undo)", onclick: (e) => { e.stopPropagation(); shortenNote(a); } }, "Shorten to key points") : null) : null;
   card.append(...[
-    el("div", { class: "card-top" }, el("span", { class: "kind " + a.type, text: KIND[a.type] }), el("span", { text: "p. " + a.page }), whoWrote(a) ? el("span", { class: "who", text: whoWrote(a) }) : null, el("span", { class: "by", text: ago(a.at || Date.now()) })),
+    el("div", { class: "card-top" }, el("span", { class: "kind " + a.type, text: KIND[a.type] }), el("span", { text: "p. " + a.page }), whoWrote(a) ? el("span", { class: "who", text: whoWrote(a) }) : null,
+      min && (a.note || (a.voice || []).length) ? el("span", { class: "min-has", title: "Has a note", text: a.note ? "note" : "voice" }) : null,
+      el("span", { class: "by", text: ago(a.at || Date.now()) }), toggle),
     el("blockquote", { text: a.text, title: "Show in paper", onclick: () => gotoAnn(a.id) }),
-    a.note ? el("div", { class: "note", text: a.note }) : null,
-    clipList(a),
-    actions,
+    min ? null : noteEl,
+    min ? null : noteFoot,
+    min ? null : clipList(a),
+    min ? null : actions,
   ].filter(Boolean));
   card.addEventListener("click", (e) => {
     if (S.focusAnn === a.id || e.target.closest("button")) return;

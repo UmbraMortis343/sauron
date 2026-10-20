@@ -341,18 +341,27 @@ function messageNode(m, t) {
 /* ---------- filing a reply into notes or the glossary ---------- */
 const termFor = (t) => { const a = t.kind === "ann" ? S.anns.get(t.annId) : null; const x = a ? (a.term || a.text) : ""; return x.length <= 80 ? x : ""; };
 
-async function appendNote(t, text) {
+// Saving a reply as a note keeps just its key points; the full reply stays here in the discussion.
+async function appendNote(t, text, { full = false } = {}) {
   const a = t.kind === "ann" ? S.anns.get(t.annId) : null; if (!a) return false;
-  const note = a.note ? a.note + "\n\n" + plain(text) : plain(text);
-  await S.backend.put("annotations", a.id, { ...a, note });
-  toast("Saved to the highlight's note.");
+  let add = plain(text);
+  if (!full && add.length > 280) {
+    toast(S.claude.ready ? "Saving the key points…" : "Saving the key sentences…");
+    const { keyPoints } = await import("./notes.js");
+    add = (await keyPoints(add, { about: a.term || a.text })) || add;
+  }
+  const cur = S.anns.get(a.id) || a;
+  const note = cur.note ? cur.note.replace(/\s+$/, "") + "\n\n" + add : add;
+  await S.backend.put("annotations", a.id, { ...cur, note });
+  toast(full || add === plain(text) ? "Saved to the highlight's note." : "Saved the key points to the note. The full reply stays in this discussion.");
   return true;
 }
 
 function replyActions(m, t, clean) {
   if (S.canWrite === false) return null;
   return el("div", { class: "msg-actions" },
-    t.kind === "ann" ? el("button", { class: "linklike", onclick: () => appendNote(t, clean) }, "Save as note") : null,
+    t.kind === "ann" ? el("button", { class: "linklike", title: "Save the key points of this reply to the highlight's note", onclick: () => appendNote(t, clean) }, "Save key points as note") : null,
+    t.kind === "ann" && plain(clean).length > 280 ? el("button", { class: "linklike", title: "Save the whole reply to the note", onclick: () => appendNote(t, clean, { full: true }) }, "Save all") : null,
     el("button", { class: "linklike", onclick: () => openGlossaryEditor({ term: termFor(t), def: plain(clean).slice(0, 1500) }) }, "Add to glossary"),
     el("button", { class: "linklike", onclick: () => copyText(plain(clean)) }, "Copy"));
 }
