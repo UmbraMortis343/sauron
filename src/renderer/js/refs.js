@@ -3,7 +3,7 @@
 // map) live in the "refs" collection and show in the To research tab.
 import { $, el, toast, searchGoogle, hashText } from "./dom.js";
 import { S, R, byMe, whoWrote } from "./state.js";
-import { bibliography, findAuthorYear, resolveEntry, findInLitmaps, openWork, workLine, identifyPaper } from "./scholar.js";
+import { bibliography, findAuthorYear, resolveEntry, findInLitmaps, openWork, workLine, identifyPaper, addWorkToLibrary, inLibrary } from "./scholar.js";
 
 let menu = null;
 export const refMenuOpen = () => !!menu;
@@ -218,6 +218,9 @@ export function refCard(r) {
     whoWrote(r) ? el("div", { class: "hint", text: "Saved by " + whoWrote(r) }) : null,
     r.note ? el("div", { class: "note", text: r.note }) : null,
     el("div", { class: "card-actions" },
+      w ? (inLibrary(w) ? el("span", { class: "badge", text: "In your library" })
+        : el("button", { class: "btn small primary", title: "Find a free copy online and add it to your library", onclick: (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = "Finding a PDF…";
+            addWorkToLibrary(w, { onDone: (st) => { if (st === "added") S.backend.put("refs", r.id, { ...r, status: "done", addedPaper: true }).catch(() => {}); else if (st !== "busy" && b.isConnected) { b.disabled = false; b.textContent = st === "missing" ? "No free PDF online" : "Add to library"; } } }); } }, "Add to library")) : null,
       w ? el("button", { class: "btn ghost", onclick: () => openWork(w) }, "Open") : null,
       el("button", { class: "btn ghost", onclick: () => findInLitmaps(w, r.raw) }, "Litmaps"),
       el("button", { class: "btn ghost", onclick: () => searchGoogle(w ? w.title : (r.raw || "").slice(0, 200)) }, "Google"),

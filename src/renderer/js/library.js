@@ -13,10 +13,10 @@ export async function importFiles(files) {
   }
 }
 
-export async function addPdf(bytes, fallbackTitle, extra = {}) {
+export async function addPdf(bytes, fallbackTitle, extra = {}, { open = true } = {}) {
   const hash = await hashBytes(bytes);
   const existing = [...S.papers.values()].find((p) => p.hash === hash);
-  if (existing) { toast("“" + existing.title + "” is already in the library."); openPaper(existing.id); return existing.id; }
+  if (existing) { toast("“" + existing.title + "” is already in the library."); if (open) openPaper(existing.id); return existing.id; }
 
   let title = fallbackTitle, pages = 0;
   try {
@@ -33,7 +33,7 @@ export async function addPdf(bytes, fallbackTitle, extra = {}) {
   catch { toast("Couldn't save that PDF to the library folder.", true); return; }
   const id = "p" + hash;
   await S.backend.put("papers", id, { title, ref, pages, size: bytes.byteLength, hash, addedBy: S.me.id, addedByName: S.me.name || undefined, addedAt: Date.now(), ...extra }).catch(() => {});
-  if (S.cur !== id) openPaper(id);
+  if (open && S.cur !== id) openPaper(id);
   return id;
 }
 

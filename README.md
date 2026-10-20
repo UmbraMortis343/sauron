@@ -72,6 +72,7 @@ The **Map** button (`Ctrl+M`) shows your library as a graph. Each PDF is matched
 - **Look:** like Litmaps: each paper is a circle labelled by first author and year (its full title shows when you select it), bigger when it's cited more. Lines curve between papers with no arrowheads: solid for citations, dashed for shared references, thicker for links you made. Selecting a paper brings its connections forward.
 - **Colours:** right-click a paper (or use the swatches in its details) to give it a colour; select several to colour them together. Colours sync with your other settings.
 - **Citations over time:** the third arrangement is a chart, year published across and citations up (log scale), like Litmaps' default view.
+- **Add to library:** each suggestion (and each saved reference that's matched to a paper) has *Add to library*. Marginalia looks for a free copy (OpenAlex's open-access links, which include Unpaywall's, then arXiv and Semantic Scholar), downloads it into your library already matched to the paper, so it appears on the map. Papers behind a paywall say so; use *Open* to get them through your university and drag the PDF in.
 
 ## Sync between computers
 

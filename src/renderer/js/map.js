@@ -5,7 +5,7 @@
 //   • select papers and export them for Litmaps, or look one up there
 import { $, el, toast, uid, searchGoogle } from "./dom.js";
 import { S, byMe, whoWrote } from "./state.js";
-import { identifyPaper, setPaperMatch, findInLitmaps, exportForLitmaps, openWork, workLine } from "./scholar.js";
+import { identifyPaper, setPaperMatch, findInLitmaps, exportForLitmaps, openWork, workLine, addWorkToLibrary, inLibrary } from "./scholar.js";
 import { computeSuggestions, dismiss, libraryWorks } from "./recs.js";
 import { saveSuggestion } from "./refs.js";
 
@@ -23,6 +23,7 @@ const M = {
   why: {},                 // suggestion key -> Claude's note
   status: "",
   showShared: true, showSugg: false,
+  addState: {},            // suggestion key -> "busy" | "missing" while adding it to the library
 };
 // Three arrangements. The first two remember where you dragged papers:
 //   "links" – connected papers pull together;  "year" – oldest at the top, newest at the bottom;
@@ -703,6 +704,9 @@ function recCard(r) {
     el("div", { class: "rec-why", text: r.why }),
     M.why[k] ? el("div", { class: "rec-claude", text: M.why[k] }) : null,
     el("div", { class: "card-actions" },
+      inLibrary(w) ? el("span", { class: "badge", text: "In your library" })
+        : M.addState[k] === "missing" ? el("span", { class: "hint", text: "No free PDF online" })
+        : el("button", { class: "btn small primary", disabled: M.addState[k] === "busy" ? true : null, title: "Find a free copy online and add it to your library", onclick: () => addWorkToLibrary(w, { onDone: (st) => { M.addState[k] = st; renderMap(); } }) }, M.addState[k] === "busy" ? "Finding a PDF…" : "Add to library"),
       el("button", { class: "btn ghost", title: "Save to References to follow up", onclick: () => saveSuggestion(w, r.why, r.kind) }, "★ Save"),
       el("button", { class: "btn ghost", onclick: () => findInLitmaps(w) }, "Litmaps"),
       el("button", { class: "btn ghost", onclick: () => openWork(w) }, "Open"),

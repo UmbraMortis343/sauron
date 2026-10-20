@@ -193,10 +193,21 @@ class Sync {
       if (doc) delete doc.id;
       rows.push({ collection: c, id, data: doc, deleted: !doc });
     }
-    await this.remote.push(lib, rows);
-    // Clear only what this push covered; anything edited meanwhile stays pending.
-    for (const [k, v] of entries) if (this.state.dirty[k] === v) delete this.state.dirty[k];
+    // Send them together; if the cloud turns the batch down, send them one by one so a
+    // single record it won't take doesn't hold back everything else.
+    const failed = new Map();
+    try { await this.remote.push(lib, rows); }
+    catch (e) {
+      if (rows.length === 1 || /fetch failed|network|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|Failed to fetch|JWT|auth/i.test(e.message || "")) throw e;
+      for (const r of rows) { try { await this.remote.push(lib, [r]); } catch (e2) { failed.set(keyOf(r.collection, r.id), e2.message || "rejected"); } }
+    }
+    // Clear only what this push covered; anything edited meanwhile (or turned down) stays pending.
+    for (const [k, v] of entries) if (this.state.dirty[k] === v && !failed.has(k)) delete this.state.dirty[k];
     this.saveState();
+    if (failed.size) {
+      const [k, msg] = failed.entries().next().value;
+      throw new Error(failed.size + " change" + (failed.size > 1 ? "s" : "") + " couldn't be uploaded (the rest synced). First: " + k.replace("|", " ") + ": " + msg);
+    }
   }
 
   /* ---------- cloud → local ---------- */

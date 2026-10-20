@@ -174,3 +174,31 @@ export async function exportForLitmaps(list, name = "for-litmaps") {
 
 export const shortAuthors = (a) => !a || !a.length ? "" : a.length === 1 ? a[0] : a.length === 2 ? a[0] + " & " + a[1] : a[0].split(/\s+/).pop() + " et al.";
 export const workLine = (w) => [shortAuthors(w.authors), w.year, w.venue].filter(Boolean).join(" · ");
+
+/* ---------- adding a suggested or saved paper to the library ---------- */
+// Is this work already in the library?
+export const inLibrary = (w) => !!w && [...S.papers.values()].some((p) => p.oa && ((w.id && p.oa.id === w.id) || (w.doi && p.oa.doi === w.doi)));
+
+// Find a free copy online (open access, arXiv, Semantic Scholar) and add it,
+// already matched to the paper so it shows up on the map straight away.
+const adding = new Set();
+export async function addWorkToLibrary(w, { onDone } = {}) {
+  if (!w || !w.title) return;
+  const key = w.id || w.doi || w.title;
+  if (adding.has(key)) return;
+  if (inLibrary(w)) { toast("“" + w.title + "” is already in your library."); return; }
+  adding.add(key); onDone && onDone("busy");
+  toast("Looking for a free copy of “" + w.title.slice(0, 60) + "”…");
+  try {
+    const r = await api().lookup("findPdf", { work: w });
+    if (!r.ok) throw new Error(r.message);
+    if (!r.found) {
+      toast(r.reason === "none" ? "No free copy of this one online. Use Open to get it through your university, then drag the PDF in." : "Found a copy but couldn't download it (it's behind a login). Use Open to get it through your university, then drag the PDF in.", true);
+      onDone && onDone("missing"); return;
+    }
+    const { addPdf } = await import("./library.js");
+    const id = await addPdf(r.bytes, w.title, { title: w.title, oa: { ...w, by: "suggestion", at: Date.now() }, source: r.source, sourceUrl: r.url }, { open: false });
+    if (id) { toast("Added “" + w.title.slice(0, 60) + "” to your library (from " + r.source + ")."); onDone && onDone("added", id); }
+  } catch (e) { toast("Couldn't add it: " + e.message, true); onDone && onDone("error"); }
+  finally { adding.delete(key); }
+}
