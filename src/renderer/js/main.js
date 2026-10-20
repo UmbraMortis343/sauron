@@ -166,6 +166,9 @@ function wire() {
   addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
   addEventListener("drop", (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; const d = $("#dz"); if (d) d.remove(); importFiles([...e.dataTransfer.files]); });
 
+  // PDFs downloaded in the "Get a paper" window go into the library.
+  if (window.marginalia && window.marginalia.paperBrowser) window.marginalia.paperBrowser.onPdf((pdf) => import("./scholar.js").then((m) => m.receiveBrowserPdf(pdf)));
+
   // Keyboard shortcuts from the app menu.
   if (window.marginalia) window.marginalia.onMenu((action) => {
     const map = {

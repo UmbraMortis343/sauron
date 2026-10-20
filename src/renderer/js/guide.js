@@ -100,6 +100,7 @@ export function openHelp() {
     row("Search", "Ctrl+K searches everything: titles, the text inside papers, highlights, notes, the glossary and discussions. Ctrl+F searches the open paper. A match inside a paper opens at its page with the words marked."),
     el("h3", { text: "Seeing the bigger picture" }),
     row("Paper map", "Ctrl+M. Each circle is a paper, labelled by first author and year; bigger means more cited. Solid lines mean one cites the other, dashed lines shared references, thicker lines your own links. Right-click a paper to colour it. Switch By links, By year, or Citations over time (year across, citations up)."),
+    row("Get a paper", "Open on a suggestion, reference or map paper opens it in Marginalia's own browser window. Sign in through your university there; any PDF you download (or the Add this PDF button on a PDF page) goes straight into your library, matched to that paper. Downloads anywhere else are left alone."),
     row("Suggestions", "In the map: Close (citations around your papers), Related (similar content), Further afield (other fields), each with a reason."),
     row("Litmaps", "Find in Litmaps copies a paper's title and DOI. Export for Litmaps saves a .bib of selected papers for its Import."),
     el("h3", { text: "Working with others" }),

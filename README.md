@@ -73,6 +73,7 @@ The **Map** button (`Ctrl+M`) shows your library as a graph. Each PDF is matched
 - **Colours:** right-click a paper (or use the swatches in its details) to give it a colour; select several to colour them together. Colours sync with your other settings.
 - **Citations over time:** the third arrangement is a chart, year published across and citations up (log scale), like Litmaps' default view.
 - **Add to library:** each suggestion (and each saved reference that's matched to a paper) has *Add to library*. Marginalia looks for a free copy (OpenAlex's open-access links, which include Unpaywall's, then arXiv and Semantic Scholar), downloads it into your library already matched to the paper, so it appears on the map. Papers behind a paywall say so; use *Open* to get them through your university and drag the PDF in.
+- **Get a paper:** *Open* on a suggestion, saved reference, map paper or citation opens its page in Marginalia's own browser window. Sign in through your university as usual and download the PDF: it goes straight into your library, matched to the paper you opened. A PDF that opens in the page gets an **Add this PDF to library** button. Only that window's PDF downloads are picked up; other files, and anything you download in your usual browser, are left alone. The window keeps its own logins (Settings → Paper lookups → *Sign out of publisher sites* clears them); the arrow button opens the current page in your usual browser.
 
 ## Sync between computers
 

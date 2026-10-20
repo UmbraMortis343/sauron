@@ -139,9 +139,35 @@ export async function resolveEntry(paperId, raw) {
 /* ---------- links out ---------- */
 export const doiUrl = (w) => (w && w.doi ? "https://doi.org/" + w.doi : null);
 export const workUrl = (w) => doiUrl(w) || (w && w.id ? "https://openalex.org/" + w.id : null) || (w && w.url) || null;
-export function openWork(w) {
+// Open a paper's page in the "Get a paper" window: sign in through your university
+// there if needed, download the PDF, and it's added to your library.
+export function openWork(w, { refId = null } = {}) {
   const u = workUrl(w);
-  if (u) window.marginalia.openLink(u); else toast("No link for this one. Try Google.", true);
+  if (!u) { toast("No link for this one. Try Google.", true); return; }
+  const pb = window.marginalia.paperBrowser;
+  if (pb) pb.open(u, { work: w && w.title ? { id: w.id, doi: w.doi, title: w.title, year: w.year, authors: w.authors, venue: w.venue, cited: w.cited, topic: w.topic, refs: w.refs, related: w.related } : null, refId });
+  else window.marginalia.openLink(u);
+}
+
+// A PDF downloaded in the "Get a paper" window.
+export async function receiveBrowserPdf(pdf) {
+  const pb = window.marginalia.paperBrowser;
+  try {
+    const { addPdf } = await import("./library.js");
+    const before = S.papers.size;
+    const w = pdf.work;
+    const extra = w ? { title: w.title, oa: { ...w, by: "browser", at: Date.now() } } : {};
+    const id = await addPdf(new Uint8Array(pdf.bytes), w ? w.title : pdf.name, { ...extra, source: "browser", sourceUrl: pdf.url }, { open: false });
+    if (!id) throw new Error("it couldn't be read as a PDF");
+    const p = S.papers.get(id) || {};
+    const dup = S.papers.size === before;
+    if (!dup) {
+      toast("Added “" + (p.title || pdf.name).slice(0, 70) + "” to your library.");
+      if (pdf.refId && S.refs.has(pdf.refId)) S.backend.put("refs", pdf.refId, { ...S.refs.get(pdf.refId), status: "done", addedPaper: true }).catch(() => {});
+      if (!p.oa) identifyPaper(id).catch(() => {});
+    }
+    pb.added({ ok: true, dup, title: p.title || pdf.name });
+  } catch (e) { pb.added({ ok: false, message: e.message }); }
 }
 
 // Litmaps has no links that start a search, so copy what to paste and open it.
@@ -193,7 +219,7 @@ export async function addWorkToLibrary(w, { onDone } = {}) {
     const r = await api().lookup("findPdf", { work: w });
     if (!r.ok) throw new Error(r.message);
     if (!r.found) {
-      toast(r.reason === "none" ? "No free copy of this one online. Use Open to get it through your university, then drag the PDF in." : "Found a copy but couldn't download it (it's behind a login). Use Open to get it through your university, then drag the PDF in.", true);
+      toast((r.reason === "none" ? "No free copy of this one online." : "Found a copy, but it's behind a login.") + " Use Open: sign in through your university there and download the PDF. It goes straight into your library.", true);
       onDone && onDone("missing"); return;
     }
     const { addPdf } = await import("./library.js");

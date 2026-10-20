@@ -13,6 +13,7 @@ const scholar = require("./scholar");
 const { Sync } = require("./sync");
 const { Teams } = require("./teams");
 const speech = require("./speech");
+const paperBrowser = require("./browser");
 
 const ROOT = path.join(__dirname, "..", "..");
 const RENDERER = path.join(ROOT, "src", "renderer");
@@ -279,6 +280,12 @@ function registerIpc() {
   ipcMain.handle("scholar:config", () => settings.read().scholar || {});
   const OPENABLE = /^https:\/\/((dx\.)?doi\.org|openalex\.org|app\.litmaps\.com|www\.litmaps\.com|www\.semanticscholar\.org|arxiv\.org|scholar\.google\.com|pubmed\.ncbi\.nlm\.nih\.gov)\//i;
   ipcMain.handle("web:open", (_e, url) => { if (typeof url !== "string" || !OPENABLE.test(url)) return false; shell.openExternal(url); return true; });
+  // "Get a paper": a browser window whose PDF downloads go into the library.
+  ipcMain.handle("browser:open", (_e, url, opts) => paperBrowser.open(url, opts || {}, path.join(ROOT, "build", "icon.png")));
+  ipcMain.handle("browser:command", (e, cmd, arg) => { if (cmd === "hello") return paperBrowser.command("noop"); return paperBrowser.command(cmd, arg); });
+  ipcMain.handle("browser:added", (_e, result) => paperBrowser.added(result));
+  ipcMain.handle("browser:clear", () => paperBrowser.clearLogins());
+  paperBrowser.onPdf((pdf) => toPage("browser:pdf", pdf));
 
   ipcMain.handle("update:check", () => updates.check(settings, sync));
   ipcMain.handle("update:install", (_e, version) => updates.install(settings, sync, version, (pct) => toPage("update:progress", pct)));

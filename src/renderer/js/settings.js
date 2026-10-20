@@ -175,7 +175,10 @@ function lookupsSec() {
       el("div", { class: "field" }, el("label", { for: "oaKey", text: "OpenAlex key" }), key,
         el("p", { class: "hint" }, "Works without one. A free key (make an account at openalex.org, then copy it from Settings → API) gives 10× the daily allowance.")),
       el("div", { class: "row-end", style: "justify-content:flex-start;align-items:center" },
-        el("button", { class: "btn", type: "button", onclick: async () => { await window.marginalia.scholar.configure({ openalexKey: key.value.trim() || null }); msg.textContent = key.value.trim() ? "Key saved." : "Key removed."; } }, "Save key"), msg));
+        el("button", { class: "btn", type: "button", onclick: async () => { await window.marginalia.scholar.configure({ openalexKey: key.value.trim() || null }); msg.textContent = key.value.trim() ? "Key saved." : "Key removed."; } }, "Save key"), msg),
+      el("p", { class: "hint", style: "margin-top:10px", text: "Open on a paper uses Marginalia's own browser window: sign in through your university there, and any PDF you download in it goes straight into your library. It remembers those logins (separately from your usual browser)." }),
+      el("div", { class: "row-end", style: "justify-content:flex-start;align-items:center" },
+        el("button", { class: "btn", type: "button", onclick: async (e) => { await window.marginalia.paperBrowser.clearLogins(); e.currentTarget.nextElementSibling.textContent = "Signed out of every site in that window."; } }, "Sign out of publisher sites"), el("span", { class: "hint" })));
   });
   return sec;
 }

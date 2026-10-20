@@ -84,6 +84,13 @@ contextBridge.exposeInMainWorld("marginalia", {
   },
   // opens a scholarly link (DOI, OpenAlex, Litmaps, arXiv…) in your browser
   openLink: (url) => invoke("web:open", url),
+  // the "Get a paper" window: PDFs downloaded there come back here to be added
+  paperBrowser: {
+    open: (url, opts) => invoke("browser:open", url, opts),
+    added: (result) => invoke("browser:added", result),
+    clearLogins: () => invoke("browser:clear"),
+    onPdf: (fn) => { const h = (_e, pdf) => fn(pdf); ipcRenderer.on("browser:pdf", h); return () => ipcRenderer.removeListener("browser:pdf", h); },
+  },
 
   // cloud sync
   sync: {

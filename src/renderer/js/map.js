@@ -705,7 +705,7 @@ function recCard(r) {
     M.why[k] ? el("div", { class: "rec-claude", text: M.why[k] }) : null,
     el("div", { class: "card-actions" },
       inLibrary(w) ? el("span", { class: "badge", text: "In your library" })
-        : M.addState[k] === "missing" ? el("span", { class: "hint", text: "No free PDF online" })
+        : M.addState[k] === "missing" ? el("button", { class: "btn small primary", title: "No free copy online. Open the paper's page, sign in through your university and download it: it goes straight into your library.", onclick: () => openWork(w) }, "Get it via Open")
         : el("button", { class: "btn small primary", disabled: M.addState[k] === "busy" ? true : null, title: "Find a free copy online and add it to your library", onclick: () => addWorkToLibrary(w, { onDone: (st) => { M.addState[k] = st; renderMap(); } }) }, M.addState[k] === "busy" ? "Finding a PDF…" : "Add to library"),
       el("button", { class: "btn ghost", title: "Save to References to follow up", onclick: () => saveSuggestion(w, r.why, r.kind) }, "★ Save"),
       el("button", { class: "btn ghost", onclick: () => findInLitmaps(w) }, "Litmaps"),
