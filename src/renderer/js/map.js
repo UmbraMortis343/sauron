@@ -5,7 +5,7 @@
 //   • select papers and export them for Litmaps, or look one up there
 import { $, el, toast, uid, searchGoogle } from "./dom.js";
 import { S, byMe, whoWrote } from "./state.js";
-import { identifyPaper, setPaperMatch, findInLitmaps, exportForLitmaps, openWork, workLine, addWorkToLibrary, inLibrary } from "./scholar.js";
+import { identifyPaper, setPaperMatch, findInLitmaps, exportForLitmaps, openWork, workLine, inLibrary } from "./scholar.js";
 import { computeSuggestions, dismiss, libraryWorks } from "./recs.js";
 import { saveSuggestion } from "./refs.js";
 
@@ -23,7 +23,6 @@ const M = {
   why: {},                 // suggestion key -> Claude's note
   status: "",
   showShared: true, showSugg: false,
-  addState: {},            // suggestion key -> "busy" | "missing" while adding it to the library
 };
 // Three arrangements. The first two remember where you dragged papers:
 //   "links" – connected papers pull together;  "year" – oldest at the top, newest at the bottom;
@@ -705,11 +704,9 @@ function recCard(r) {
     M.why[k] ? el("div", { class: "rec-claude", text: M.why[k] }) : null,
     el("div", { class: "card-actions" },
       inLibrary(w) ? el("span", { class: "badge", text: "In your library" })
-        : M.addState[k] === "missing" ? el("button", { class: "btn small primary", title: "No free copy online. Open the paper's page, sign in through your university and download it: it goes straight into your library.", onclick: () => openWork(w) }, "Get it via Open")
-        : el("button", { class: "btn small primary", disabled: M.addState[k] === "busy" ? true : null, title: "Find a free copy online and add it to your library", onclick: () => addWorkToLibrary(w, { onDone: (st) => { M.addState[k] = st; renderMap(); } }) }, M.addState[k] === "busy" ? "Finding a PDF…" : "Add to library"),
+        : el("button", { class: "btn small primary", title: "Open the paper's page; a PDF you download there goes straight into your library", onclick: () => openWork(w) }, "Open"),
       el("button", { class: "btn ghost", title: "Save to References to follow up", onclick: () => saveSuggestion(w, r.why, r.kind) }, "★ Save"),
       el("button", { class: "btn ghost", onclick: () => findInLitmaps(w) }, "Litmaps"),
-      el("button", { class: "btn ghost", onclick: () => openWork(w) }, "Open"),
       el("button", { class: "btn ghost", onclick: () => searchGoogle(w.title) }, "Google"),
       S.claude.ready && !M.why[k] ? el("button", { class: "btn ghost", title: "Ask Claude why this might matter to your research", onclick: (e) => whyItMatters(r, e.currentTarget) }, "Why might it matter?") : null,
       el("button", { class: "btn ghost danger", title: "Hide this suggestion", onclick: async () => { await dismiss(w); for (const f of ["close", "related", "afield"]) M.recs[f] = M.recs[f].filter((x) => recKey(x) !== k); renderMap(); } }, "Dismiss")));

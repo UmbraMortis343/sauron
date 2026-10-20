@@ -161,55 +161,6 @@ async function s2Recommend(seeds, n = 30) {
   }));
 }
 
-/* ---------- getting a free PDF of a paper ---------- */
-// Where a free copy might be: OpenAlex's open-access locations (it includes
-// Unpaywall's data), arXiv, then Semantic Scholar's open-access PDF.
-async function pdfCandidates(w) {
-  const urls = [];
-  const add = (u, source) => { if (u && /^https?:\/\//i.test(u) && !urls.some((x) => x.url === u)) urls.push({ url: u, source }); };
-  const arxivPdf = (id) => id && add("https://arxiv.org/pdf/" + String(id).replace(/^arxiv:/i, "").replace(/v\d+$/, ""), "arXiv");
-  arxivPdf(w.arxiv);
-  try {
-    const sel = "id,doi,open_access,best_oa_location,locations";
-    const ow = w.id && /^W\d+$/i.test(w.id) ? await getJson(oaUrl("/works/" + w.id, { select: sel }))
-      : w.doi ? await getJson(oaUrl("/works/https://doi.org/" + cleanDoi(w.doi), { select: sel })) : null;
-    if (ow) {
-      const locs = [ow.best_oa_location, ...(ow.locations || [])].filter(Boolean);
-      for (const l of locs) if (l.pdf_url) add(l.pdf_url, (l.source && l.source.display_name) || "open access");
-      for (const l of locs) { const m = String(l.landing_page_url || "").match(/arxiv\.org\/abs\/([\w./-]+)/i); if (m) arxivPdf(m[1]); }
-      if (ow.open_access && ow.open_access.oa_url && /\.pdf($|\?)/i.test(ow.open_access.oa_url)) add(ow.open_access.oa_url, "open access");
-    }
-  } catch {}
-  try {
-    const key = w.s2 ? w.s2 : w.doi ? "DOI:" + cleanDoi(w.doi) : null;
-    if (key) {
-      const sp = await getJson(S2 + "/graph/v1/paper/" + encodeURIComponent(key) + "?fields=openAccessPdf,externalIds");
-      if (sp) { if (sp.openAccessPdf && sp.openAccessPdf.url) add(sp.openAccessPdf.url, "Semantic Scholar"); if (sp.externalIds && sp.externalIds.ArXiv) arxivPdf(sp.externalIds.ArXiv); }
-    }
-  } catch {}
-  return urls;
-}
-
-// Try each place in turn; keep the first answer that really is a PDF.
-async function findPdf(w) {
-  const cands = await pdfCandidates(w || {});
-  if (!cands.length) return { found: false, reason: "none" };
-  let tried = 0;
-  for (const c of cands.slice(0, 6)) {
-    tried++;
-    try {
-      const res = await fetch(c.url, { redirect: "follow", headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Marginalia/" + app.getVersion(), Accept: "application/pdf,*/*;q=0.5" }, signal: AbortSignal.timeout(45000) });
-      if (!res.ok) continue;
-      const len = +res.headers.get("content-length") || 0; if (len > 120 * 1024 * 1024) continue;
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      if (bytes.length < 1024 || bytes.length > 120 * 1024 * 1024) continue;
-      if (String.fromCharCode(...bytes.slice(0, 5)) !== "%PDF-") continue;   // a landing page or a login wall, not the paper
-      return { found: true, bytes, url: c.url, source: c.source };
-    } catch {}
-  }
-  return { found: false, reason: "blocked", tried };
-}
-
 /* ---------- entry point for the page ---------- */
 async function handle(op, args, settings) {
   const cfg = settings.read().scholar || {};
@@ -223,7 +174,6 @@ async function handle(op, args, settings) {
       case "citing": return { ok: true, works: await citing(args.id, args.n) };
       case "search": return { ok: true, works: await searchWorks(args.query, args.n || 5) };
       case "recommend": return { ok: true, papers: await s2Recommend(args.seeds, args.n) };
-      case "findPdf": return { ok: true, ...(await findPdf(args.work)) };
       default: return { ok: false, message: "Unknown lookup." };
     }
   } catch (e) {
