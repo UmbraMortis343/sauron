@@ -51,6 +51,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          persist-credentials: false   # push with RELEASES_TOKEN, not this repo's own token
       - name: Publish the source to the public repo
         id: push
         if: env.RELEASES_TOKEN != ''
