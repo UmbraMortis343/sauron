@@ -2,6 +2,24 @@
 
 A desktop reader for research papers. Highlight what matters, mark terms you need to look up, and build a glossary that pops up in nested panels while you read.
 
+## Download
+
+**[Download the latest version for Windows](https://github.com/UmbraMortis343/sauron/releases/latest)**: under *Assets*, click **Marginalia-Setup.exe** and run it. If Windows says *Windows protected your PC*, click **More info**, then **Run anyway** (the installer isn't signed with a paid certificate). After that, Marginalia keeps itself up to date once you sign in under Settings → Sync.
+
+## Checking what you're installing
+
+All the code is here, under the MIT licence. Each release notes the exact commit it was built from and the SHA-256 checksum of `Marginalia-Setup.exe`. To check your download matches, run this in PowerShell and compare it with the release notes:
+
+```powershell
+Get-FileHash .\Marginalia-Setup.exe -Algorithm SHA256
+```
+
+The installer is built by GitHub Actions using [`ci/release.yml`](ci/release.yml) (in the developer's working repo it lives at `.github/workflows/release.yml`). You can also build it yourself from this code: see *Make an installer* below.
+
+What leaves your computer: your library syncs to a cloud database only if you sign in to Sync, and each account can only read its own library and the team libraries it belongs to. Paper lookups send titles and DOIs to OpenAlex and Semantic Scholar (Settings → Paper lookups turns them off). Speech-to-text and OCR run on your computer. Claude is reached with your own Claude Code sign-in or API key.
+
+Third-party code bundled in `src/renderer/vendor/` (pdf-lib, Tesseract.js, Transformers.js with ONNX Runtime) keeps its own licence, included next to it.
+
 ## Run it
 
 You need **Node.js 20 or newer**. Check with `node -v` in a terminal. If it's missing, install the LTS version from <https://nodejs.org>.

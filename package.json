@@ -4,7 +4,7 @@
   "version": "0.17.1",
   "description": "Read research papers, highlight what matters, collect terms to look up, and build a glossary that opens in nested hover panels.",
   "author": "Karthik Sivasubramanian",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "private": true,
   "main": "src/main/main.js",
   "scripts": {

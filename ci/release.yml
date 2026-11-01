@@ -2,6 +2,8 @@
 # main, uploads it to the cloud (so the app's Update button finds it on every
 # computer), and attaches it to a GitHub release for manual installs.
 # Needs one repo secret: SUPABASE_SECRET_KEY (Supabase → Project Settings → API Keys → secret key).
+# With RELEASES_TOKEN (can write to UmbraMortis343/sauron) it also publishes the source code
+# and the installer there. In that public copy this file sits at ci/release.yml and doesn't run.
 name: Release
 
 on:
@@ -19,6 +21,7 @@ concurrency:
 
 jobs:
   check:
+    if: github.repository == 'UmbraMortis343/marginalia'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
@@ -33,9 +36,39 @@ jobs:
         env:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
 
-  build:
+  # The public copy of the code: main with its full history, with personal email
+  # addresses swapped for GitHub no-reply ones. The same input always gives the same
+  # commit IDs, so each release can name the public commit it was built from.
+  mirror:
     needs: check
-    if: needs.check.outputs.needed == 'true'
+    if: needs.check.outputs.needed == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.push.outputs.sha }}
+    env:
+      RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Publish the source to the public repo
+        id: push
+        if: env.RELEASES_TOKEN != ''
+        run: |
+          pip install --quiet git-filter-repo==2.47.0
+          id=$(gh api users/UmbraMortis343 -q .id 2>/dev/null || true)
+          export NOREPLY="${id:+$id+}UmbraMortis343@users.noreply.github.com"
+          git filter-repo --force --path-rename .github/workflows/:ci/ --email-callback '
+          import os
+          return email if email.endswith((b"@users.noreply.github.com", b"@anthropic.com")) else os.environ["NOREPLY"].encode()'
+          git push --force "https://x-access-token:${RELEASES_TOKEN}@github.com/UmbraMortis343/sauron.git" HEAD:main
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+
+  build:
+    needs: [check, mirror]
+    if: ${{ !cancelled() && needs.check.outputs.needed == 'true' }}
     runs-on: windows-latest
     defaults:
       run:
@@ -43,6 +76,7 @@ jobs:
     env:
       VERSION: ${{ needs.check.outputs.version }}
       RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+      SOURCE_SHA: ${{ needs.mirror.outputs.sha }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -64,13 +98,21 @@ jobs:
           gh release create "v$VERSION" "dist/Marginalia Setup $VERSION.exe" --title "Marginalia $VERSION" --notes "$(git log -1 --format=%B)" --target "$GITHUB_SHA"
         env:
           GH_TOKEN: ${{ github.token }}
-      # Teammates download from a separate public repo that holds only the installer.
+      # The public download page (the public repo, next to the source code).
       # Needs the RELEASES_TOKEN secret (a token that can write to that repo); skipped without it.
-      - name: Public download page (for teammates)
+      - name: Public download page
         if: env.RELEASES_TOKEN != ''
         run: |
           cp "dist/Marginalia Setup $VERSION.exe" Marginalia-Setup.exe
           gh release view "v$VERSION" -R UmbraMortis343/sauron >/dev/null 2>&1 && exit 0
-          gh release create "v$VERSION" Marginalia-Setup.exe -R UmbraMortis343/sauron --title "Marginalia $VERSION" --latest --notes "Download **Marginalia-Setup.exe** below and run it. If Windows says *Windows protected your PC*, click **More info**, then **Run anyway** (the installer isn't signed with a paid certificate; it only asks the first time). After that, Marginalia keeps itself up to date (sign in under Settings → Sync)."
+          SUM=$(sha256sum Marginalia-Setup.exe | cut -d' ' -f1)
+          {
+            echo "Download **Marginalia-Setup.exe** below and run it. If Windows says *Windows protected your PC*, click **More info**, then **Run anyway** (the installer isn't signed with a paid certificate; it only asks the first time). After that, Marginalia keeps itself up to date (sign in under Settings → Sync)."
+            echo
+            if [ -n "$SOURCE_SHA" ]; then echo "Built by GitHub Actions from commit [\`${SOURCE_SHA:0:7}\`](https://github.com/UmbraMortis343/sauron/commit/$SOURCE_SHA)."; echo; fi
+            echo "SHA-256 of Marginalia-Setup.exe: \`$SUM\`"
+          } > notes.md
+          TARGET=(); [ -n "$SOURCE_SHA" ] && TARGET=(--target "$SOURCE_SHA")
+          gh release create "v$VERSION" Marginalia-Setup.exe -R UmbraMortis343/sauron --title "Marginalia $VERSION" --latest --notes-file notes.md "${TARGET[@]}"
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
