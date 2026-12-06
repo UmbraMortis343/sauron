@@ -96,6 +96,8 @@ The **Map** button (`Ctrl+M`) shows your library as a graph. Each PDF is matched
 
 Settings → Sync: create an account once (email and password), then sign in with the same details on each computer. Your papers, highlights, glossary and discussions then stay the same everywhere.
 
+Forgot your password? Click **Forgot password?**, enter your email and send the reset email. Paste the code from it, or the link (right-click → Copy link), into Marginalia. If you already clicked the link and your browser shows a page that won't load, paste that page's address instead. Then choose a new password. Signed in, **Change password** sets a new one. If sign-in says the cloud isn't answering, the cloud project was asleep after a quiet week: try again a minute later.
+
 - Each computer keeps its own copy, so Marginalia still works offline. Changes upload a moment after you make them and download live while you're online.
 - PDFs upload once and download the first time you open them on the other computer.
 - If both computers change the same item before syncing, the most recent upload wins.

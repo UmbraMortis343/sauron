@@ -3,6 +3,7 @@
 // "pdfs" storage bucket, and live change notifications.
 // Row-level security means each account only ever sees its own libraries.
 const { createClient } = require("@supabase/supabase-js");
+const { readReset } = require("./reset-input");
 
 function createSupabaseRemote({ url, key, storage }) {
   const sb = createClient(url, key, {
@@ -10,7 +11,15 @@ function createSupabaseRemote({ url, key, storage }) {
   });
   const channels = new Map();   // library id -> realtime channel
 
-  const fail = (error, fallback) => { const e = new Error((error && error.message) || fallback); e.code = error && (error.code || error.status); throw e; };
+  const fail = (error, fallback) => {
+    const status = error && Number(error.status);
+    const raw = String((error && error.message) || "").trim();
+    // A cloud project that hasn't been used for a while goes to sleep; the first requests get an
+    // error page with no message while it wakes up.
+    const asleep = status >= 500 || /^(<none>|\{\}|)$/.test(raw);
+    const e = new Error(asleep ? "The cloud isn't answering yet. If Marginalia hasn't been used for a week it may be waking up: try again in a minute." : raw || fallback);
+    e.code = error && (error.code || error.status); throw e;
+  };
 
   return {
     kind: "supabase",
@@ -27,6 +36,26 @@ function createSupabaseRemote({ url, key, storage }) {
       return data.session ? { id: data.user.id, email: data.user.email } : { needsConfirm: true };
     },
     async signOut() { await this.unsubscribe(); await sb.auth.signOut().catch(() => {}); },
+
+    // Forgotten password: email a reset, then sign in with whatever the person pastes back
+    // (the code, the link from the email, or the address the link ended up on), then set a new password.
+    async sendReset(email) {
+      const { error } = await sb.auth.resetPasswordForEmail(email);
+      if (error) fail(error, "Couldn't send the email.");
+    },
+    async useReset(email, input) {
+      const r = readReset(input);
+      if (r.error) throw new Error(r.error);
+      const { data, error } = r.session ? await sb.auth.setSession(r.session)
+        : r.tokenHash ? await sb.auth.verifyOtp({ token_hash: r.tokenHash, type: "recovery" })
+        : await sb.auth.verifyOtp({ email, token: r.code, type: "recovery" });
+      if (error) fail(/expired|invalid/i.test(error.message || "") ? { message: "That code or link has expired or was already used. Send a new email." } : error, "Couldn't use that code.");
+      return { id: data.user.id, email: data.user.email };
+    },
+    async setPassword(password) {
+      const { error } = await sb.auth.updateUser({ password });
+      if (error) fail(/same/i.test(error.message || "") ? { message: "That's your current password. Choose a different one." } : error, "Couldn't change the password.");
+    },
 
     // The library this account syncs into. Creates one the first time.
     async ensureLibrary() {

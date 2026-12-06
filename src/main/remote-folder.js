@@ -3,6 +3,7 @@
 // It mimics the Supabase remote's behaviour, including server-side timestamps.
 const fs = require("node:fs");
 const path = require("node:path");
+const { readReset } = require("./reset-input");
 
 function createFolderRemote(dir, storage) {
   fs.mkdirSync(path.join(dir, "pdfs"), { recursive: true });
@@ -21,6 +22,15 @@ function createFolderRemote(dir, storage) {
     async signUp(email, password) { const db = read(); if (db.users[email]) throw new Error("User already registered"); db.users[email] = { id: "u-" + Object.keys(db.users).length, password }; write(db); return remember({ id: db.users[email].id, email }); },
     async signIn(email, password) { const u = read().users[email]; if (!u || u.password !== password) throw new Error("Invalid login credentials"); return remember({ id: u.id, email }); },
     async signOut() { this.unsubscribe(); me = null; storage.removeItem("test-user"); },
+    // Password reset: the "email" is written to resets[email] in db.json (a code, a link, and where the link lands).
+    async sendReset(email) { const db = read(); const code = String(100000 + Math.floor(Math.random() * 900000)); const hash = "h" + code; (db.resets ||= {})[email] = { code, hash, link: "https://cloud.test/auth/v1/verify?token=" + hash + "&type=recovery&redirect_to=http://localhost:3000", landed: "http://localhost:3000/#access_token=a" + code + "&expires_in=3600&refresh_token=r" + code + "&token_type=bearer&type=recovery" }; if (db.users[email]) write(db); },
+    async useReset(email, input) {
+      const r = readReset(input); if (r.error) throw new Error(r.error);
+      const db = read(); const [who, rec] = Object.entries(db.resets || {}).find(([e, x]) => (r.code && e === email && x.code === r.code) || (r.tokenHash && x.hash === r.tokenHash) || (r.session && r.session.access_token === "a" + x.code)) || [];
+      if (!rec) throw new Error("That code or link has expired or was already used. Send a new email.");
+      delete db.resets[who]; write(db); return remember({ id: db.users[who].id, email: who });
+    },
+    async setPassword(password) { const db = read(); const u = db.users[me.email]; if (u.password === password) throw new Error("That's your current password. Choose a different one."); u.password = password; write(db); },
     // Drop a file called "reject" in the folder to make library creation fail (tests recovery).
     async ensureLibrary() { if (fs.existsSync(path.join(dir, "reject"))) throw new Error('new row violates row-level security policy for table "libraries"'); const db = read(); let lib = Object.entries(db.libraries).find(([, l]) => l.owner === me.id && (l.kind || "personal") === "personal"); if (lib) return lib[0]; const id = "lib-" + me.id; db.libraries[id] = { owner: me.id, kind: "personal" }; write(db); return id; },
     // teams (no access rules here: this is only a test stand-in)

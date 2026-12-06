@@ -336,13 +336,87 @@ function syncSec() {
   const api = window.marginalia;
   const sec = el("section", { class: "settings-sec", id: "syncSec" });
   let busy = false;
+  // Forgot password: null, or { step: "email" | "paste" | "new", email }
+  let reset = null;
+  let last = null;
+  const explain = (e) => {
+    const m = String(e && e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+    return /fetch failed|network|ENOTFOUND/i.test(m) ? "Can't reach the sync server. Check your internet connection and try again."
+      : /invalid login/i.test(m) ? "That email and password don't match an account. Check them, create an account, or use Forgot password."
+      : /already registered/i.test(m) ? "There's already an account with that email. Sign in instead."
+      : /not confirmed/i.test(m) ? "Confirm your email first: click the link we sent, then sign in."
+      : /rate limit/i.test(m) ? "Too many emails sent in the last hour. Use the newest email you already have, or try again in an hour."
+      : /isn't answering|expired|already used|doesn't look like|didn't work|current password|security purposes|at least 8|Paste the/i.test(m) ? m
+      : "Couldn't do that: " + (m || "the cloud didn't say why. Try again in a minute.");
+  };
+  const actions = (...b) => el("div", { class: "row-end", style: "justify-content:flex-start" }, ...b);
+  const newPasswordFields = (idPrefix) => {
+    const a = el("input", { type: "password", id: idPrefix + "New", placeholder: "8+ characters", autocomplete: "new-password" });
+    const b = el("input", { type: "password", id: idPrefix + "Again", placeholder: "Same again", autocomplete: "new-password" });
+    return { a, b, fields: [el("div", { class: "field" }, el("label", { for: idPrefix + "New", text: "New password" }), a), el("div", { class: "field" }, el("label", { for: idPrefix + "Again", text: "Type it again" }), b)],
+      check: () => a.value.length < 8 ? "Use at least 8 characters." : a.value !== b.value ? "The two passwords don't match." : null };
+  };
+  const renderReset = (head) => {
+    const msg = el("p", { class: "hint" });
+    const back = el("button", { class: "btn ghost", type: "button", onclick: () => { reset = null; render(last); } }, "Back to sign in");
+    const run = async (fn) => { if (busy) return; busy = true; try { await fn(); } catch (e) { msg.textContent = explain(e); } busy = false; };
+    if (reset.step === "email") {
+      const email = el("input", { type: "email", id: "resetEmail", placeholder: "you@example.com", autocomplete: "username", value: reset.email || "" });
+      const send = () => run(async () => {
+        if (!email.value.trim()) { msg.textContent = "Enter the email you signed up with."; return; }
+        msg.textContent = "Sending…";
+        await window.marginalia.sync.sendReset(email.value);
+        reset = { step: "paste", email: email.value.trim() }; render(last);
+      });
+      email.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
+      msg.textContent = "We'll email you a way back in. Then you choose a new password here.";
+      sec.replaceChildren(...head, el("h4", { text: "Forgot password" }),
+        el("div", { class: "field" }, el("label", { for: "resetEmail", text: "Email" }), email), msg,
+        actions(el("button", { class: "btn primary", type: "button", onclick: send }, "Send reset email"), back));
+      return;
+    }
+    if (reset.step === "paste") {
+      const box = el("textarea", { id: "resetPaste", rows: 3, placeholder: "Paste the code, or the link, here" });
+      const go = () => run(async () => {
+        msg.textContent = "Checking…";
+        await window.marginalia.sync.useReset(reset.email, box.value);
+        reset = { ...reset, step: "new" }; render(last);
+      });
+      box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go(); } });
+      sec.replaceChildren(...head, el("h4", { text: "Forgot password" }),
+        el("div", { class: "status-box ok" }, el("p", {}, "Sent to ", el("b", { text: reset.email }), ". If it isn't there in a few minutes, check spam.")),
+        el("ol", { class: "reset-steps" },
+          el("li", { text: "If the email shows a code, type it below." }),
+          el("li", { text: "If it only has a link: right-click it, choose Copy link, and paste it below." }),
+          el("li", { text: "Already clicked it? Your browser opens a page that won't load. That's fine: copy that page's address from the address bar and paste it below." })),
+        el("div", { class: "field" }, el("label", { for: "resetPaste", text: "Code or link" }), box), msg,
+        actions(el("button", { class: "btn primary", type: "button", onclick: go }, "Continue"),
+          el("button", { class: "btn ghost", type: "button", onclick: () => { reset = { step: "email", email: reset.email }; render(last); } }, "Send another email"), back));
+      return;
+    }
+    const pw = newPasswordFields("reset");
+    const save = () => run(async () => {
+      const bad = pw.check(); if (bad) { msg.textContent = bad; return; }
+      msg.textContent = "Saving…";
+      const st = await window.marginalia.sync.setPassword(pw.a.value);
+      reset = null; toast("Password changed. Syncing your library…"); render(st);
+    });
+    pw.b.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
+    msg.textContent = "Use this new password on your other computers too.";
+    sec.replaceChildren(...head, el("h4", { text: "Choose a new password" }),
+      el("div", { class: "status-box ok" }, el("p", {}, "That worked: you're signed in as ", el("b", { text: reset.email }), ".")),
+      ...pw.fields, msg, actions(el("button", { class: "btn primary", type: "button", onclick: save }, "Save password")));
+  };
   const render = (st) => {
+    last = st;
     if (!st) { sec.replaceChildren(el("h3", { text: "Sync" }), el("p", { class: "hint", text: "Checking…" })); return; }
     const head = [el("h3", { text: "Sync" }), el("p", { class: "hint", text: "Keeps your papers, highlights, glossary and discussions the same on every computer you sign in on. Your library on each computer still works offline." })];
     if (!st.configured) {
       sec.replaceChildren(...head, el("div", { class: "status-box" }, el("p", { text: "Cloud sync isn't set up in this copy of Marginalia yet." })));
       return;
     }
+    if (st.email && reset && reset.step !== "new") reset = null;
+    if (reset && (!st.email || reset.step === "new")) { renderReset(head); return; }
     if (!st.email) {
       const email = el("input", { type: "email", id: "syncEmail", placeholder: "you@example.com", autocomplete: "username" });
       const pw = el("input", { type: "password", id: "syncPassword", placeholder: "Password (8+ characters)", autocomplete: "current-password" });
@@ -355,9 +429,7 @@ function syncSec() {
           const r = kind === "in" ? await api.sync.signIn(email.value, pw.value) : await api.sync.signUp(email.value, pw.value);
           if (r.needsConfirm) { msg.textContent = "Account created. Check your email and click the confirmation link, then come back and sign in."; busy = false; return; }
           toast("Signed in. Syncing your library…"); render(r);
-        } catch (e) {
-          msg.textContent = /fetch failed|network|ENOTFOUND/i.test(e.message) ? "Can't reach the sync server. Check your internet connection and try again." : /invalid login/i.test(e.message) ? "That email and password don't match an account. Check them, or create an account." : /already registered/i.test(e.message) ? "There's already an account with that email. Sign in instead." : /not confirmed/i.test(e.message) ? "Confirm your email first: click the link we sent, then sign in." : "Couldn't do that: " + e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
-        }
+        } catch (e) { msg.textContent = explain(e); }
         busy = false;
       };
       pw.addEventListener("keydown", (e) => { if (e.key === "Enter") go("in"); });
@@ -367,17 +439,36 @@ function syncSec() {
         msg,
         el("div", { class: "row-end", style: "justify-content:flex-start" },
           el("button", { class: "btn primary", type: "button", onclick: () => go("in") }, "Sign in"),
-          el("button", { class: "btn", type: "button", onclick: () => go("up") }, "Create account")));
+          el("button", { class: "btn", type: "button", onclick: () => go("up") }, "Create account"),
+          el("button", { class: "btn ghost", type: "button", id: "forgotPw", onclick: () => { reset = { step: "email", email: email.value.trim() }; render(last); } }, "Forgot password?")));
       return;
     }
     const when = st.lastSync ? new Date(st.lastSync).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "not yet";
     const box = st.phase === "error" ? el("div", { class: "status-box warn" }, el("p", {}, el("b", { text: "Sync hit a problem. " }), st.message || ""))
       : st.phase === "offline" ? el("div", { class: "status-box warn" }, el("p", { text: st.message }))
       : el("div", { class: "status-box ok" }, el("p", {}, el("b", { text: "Signed in as " + st.email + ". " }), st.phase === "syncing" ? "Syncing now…" : "Everything's up to date."));
+    const change = el("div", { class: "change-pw", hidden: true });
+    const openChange = () => {
+      if (!change.hidden) { change.hidden = true; return; }
+      const pw = newPasswordFields("change");
+      const msg = el("p", { class: "hint", text: "Use the new password on your other computers next time they ask." });
+      const save = async () => {
+        if (busy) return;
+        const bad = pw.check(); if (bad) { msg.textContent = bad; return; }
+        busy = true; msg.textContent = "Saving…";
+        try { await api.sync.setPassword(pw.a.value); toast("Password changed."); change.hidden = true; } catch (e) { msg.textContent = explain(e); }
+        busy = false;
+      };
+      pw.b.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
+      change.replaceChildren(...pw.fields, msg, actions(el("button", { class: "btn primary", type: "button", onclick: save }, "Save password"), el("button", { class: "btn ghost", type: "button", onclick: () => { change.hidden = true; } }, "Cancel")));
+      change.hidden = false; pw.a.focus();
+    };
     sec.replaceChildren(...head, box,
       el("p", { class: "hint", text: "Last synced: " + when + (st.pending ? " · " + st.pending + " change" + (st.pending > 1 ? "s" : "") + " waiting to upload" : "") }),
+      change,
       el("div", { class: "row-end", style: "justify-content:flex-start" },
         el("button", { class: "btn", type: "button", onclick: async () => render(await api.sync.now()) }, "Sync now"),
+        el("button", { class: "btn", type: "button", id: "changePw", onclick: openChange }, "Change password"),
         el("button", { class: "btn ghost danger", type: "button", onclick: async (e) => {
           const b = e.currentTarget;
           if (!b.dataset.confirm) { b.dataset.confirm = "1"; b.textContent = "Sign out? Your library here stays"; return; }
@@ -386,6 +477,11 @@ function syncSec() {
   };
   render(null);
   api.sync.status().then(render);
-  const off = api.sync.onStatus((st) => { if (sec.isConnected) { if (!sec.querySelector("input:focus")) render(st); } else off(); });
+  // Live status updates redraw the section, except while you're typing or partway through a password change.
+  const off = api.sync.onStatus((st) => {
+    if (!sec.isConnected) { off(); return; }
+    if (reset || sec.querySelector("input:focus, textarea:focus, .change-pw:not([hidden])")) { last = st; return; }
+    render(st);
+  });
   return sec;
 }

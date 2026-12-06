@@ -139,6 +139,26 @@ class Sync {
     this.user = r; this.begin();
     return this.status();
   }
+  // Forgotten password: email a reset; the code or link from it signs you in; then choose a new password.
+  async sendReset(email) {
+    const remote = this.buildRemote(); if (!remote) throw new Error("Sync isn't set up in this copy of Marginalia.");
+    await remote.sendReset(email.trim());
+    return true;
+  }
+  async useReset(email, input) {
+    const remote = this.buildRemote(); if (!remote) throw new Error("Sync isn't set up in this copy of Marginalia.");
+    const u = await remote.useReset(email.trim(), input);
+    return { email: u.email };
+  }
+  // Signed in (normally, or from a reset): change the password, then (re)start syncing.
+  async setPassword(password) {
+    const remote = this.buildRemote(); if (!remote) throw new Error("Sync isn't set up in this copy of Marginalia.");
+    if (String(password || "").length < 8) throw new Error("Use at least 8 characters.");
+    const u = await remote.user(); if (!u) throw new Error("Sign in first.");
+    await remote.setPassword(password);
+    if (!this.user) { this.user = u; this.begin(); }
+    return this.status();
+  }
   // A team library's Sync stops when you sign out or leave the team.
   async stop() {
     clearInterval(this.interval); clearTimeout(this.pushTimer); clearTimeout(this.pullTimer);

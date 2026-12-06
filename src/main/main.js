@@ -182,6 +182,9 @@ function registerIpc() {
   ipcMain.handle("sync:status", () => syncStatus());
   ipcMain.handle("sync:signIn", (_e, email, password) => sync.signIn(email, password));
   ipcMain.handle("sync:signUp", (_e, email, password) => sync.signUp(email, password));
+  ipcMain.handle("sync:sendReset", (_e, email) => sync.sendReset(email));
+  ipcMain.handle("sync:useReset", (_e, email, input) => sync.useReset(email, input));
+  ipcMain.handle("sync:setPassword", (_e, password) => sync.setPassword(password));
   ipcMain.handle("sync:signOut", async () => { await teams.signedOut(); settings.write({ activeLibrary: "personal", myName: null }); const r = await sync.signOut(); if (win) win.webContents.reload(); return r; });
   ipcMain.handle("sync:now", async () => { await curSync().syncNow(); teams.refresh().catch(() => {}); return syncStatus(); });
   ipcMain.handle("sync:configure", (_e, patch) => sync.configure(patch || {}));
